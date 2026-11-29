@@ -156,3 +156,8 @@ On a new outgoing channel message's details, **RF** shows any matching repeats:
 copy count, delay, short relay IDs and signal readings. The latest 16 reports
 survive restarts. Copies are counted only while that send is still being tracked.
 A repeated copy does not confirm that a particular person received it.
+
+
+Version 0.24 improves text clarity on the 3.5-inch display. Typing updates the
+text area while leaving the keyboard still; changing ABC/123 redraws the keys.
+Startup shows Starting while checks run, then connects to the saved radio.

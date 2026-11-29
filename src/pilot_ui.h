@@ -200,3 +200,16 @@ bool pilotUiSelfTest(){
   ok=pilotTouch(250,168)&&screen==Screen::SETTINGS&&ok;
   contacts.clear();nodeSelected=selectedNode;inspectedTimestamp=stamp;resetActivity();screen=original;return ok;
 }
+
+bool entryDisplaySelfTest(){
+  if(!fixtureMode||!lcd.suspended())return false;
+  Screen savedScreen=screen;String savedDraft=draft,savedEdit=editText;bool savedDirect=composingDirect,savedUpper=upperCase,savedSymbols=symbols;
+  int savedPurpose=textPurpose;uint8_t savedCredentials=credentialSymbols;size_t savedLimit=textLimit;
+  screen=Screen::HOME;composingDirect=false;draft="";upperCase=symbols=false;drawCompose();uint32_t first=lcd.clearRequests();
+  for(int i=0;i<25;i++){draft+='a';drawCompose();}bool ok=lcd.clearRequests()==first;
+  draft.remove(draft.length()-1);drawCompose();draft+=' ';drawCompose();upperCase=true;drawCompose();symbols=true;drawCompose();ok=ok&&lcd.clearRequests()==first;
+  screen=Screen::HOME;textPurpose=13;textLimit=63;editText="";credentialSymbols=0;drawTextEditor();first=lcd.clearRequests();
+  for(int i=0;i<20;i++){editText+='x';drawTextEditor();}credentialSymbols=2;drawTextEditor();ok=ok&&lcd.clearRequests()==first;
+  screen=savedScreen;draft=savedDraft;editText=savedEdit;composingDirect=savedDirect;upperCase=savedUpper;symbols=savedSymbols;textPurpose=savedPurpose;credentialSymbols=savedCredentials;textLimit=savedLimit;
+  return ok;
+}

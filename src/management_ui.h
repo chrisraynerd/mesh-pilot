@@ -103,9 +103,13 @@ void returnEditor() {
   else if(editorReturn==Screen::NODES)drawNodes();else drawDirectPicker();
 }
 void drawTextEditor() {
+  static uint32_t drawnAt=0;static int oldPurpose=-1;static bool oldUpper=false,oldSymbols=false;static uint8_t oldCredentials=0;
+  bool full=screen!=Screen::TEXT_EDIT||drawnAt!=lcd.clears()||oldPurpose!=textPurpose;
+  bool keyboard=full||oldUpper!=upperCase||oldSymbols!=symbols||oldCredentials!=credentialSymbols;
   screen=Screen::TEXT_EDIT;
-  const char* titles[]={"Find contact (blank clears)","Channel name","Channel key: 32 hex digits","Contact name","Public key: 64 hex digits","Name this test location","Antenna test location","Name antenna A","Name antenna B","Bot location label","Bot aliases (comma separated)","Bot reply","Wi-Fi name (SSID)","Wi-Fi password"};header(textPurpose>=0&&textPurpose<int(sizeof(titles)/sizeof(titles[0]))?titles[textPurpose]:"Edit text");
-  wrapped(textPurpose==13?String("********************************").substring(0,min(size_t(32),size_t(editText.length()))):displayText(editText),12,40,3);
+  const char* titles[]={"Find contact (blank clears)","Channel name","Channel key: 32 hex digits","Contact name","Public key: 64 hex digits","Name this test location","Antenna test location","Name antenna A","Name antenna B","Bot location label","Bot aliases (comma separated)","Bot reply","Wi-Fi name (SSID)","Wi-Fi password"};if(full)header(textPurpose>=0&&textPurpose<int(sizeof(titles)/sizeof(titles[0]))?titles[textPurpose]:"Edit text");
+  paintEntryArea(false);
+  if(keyboard){
   const char* normal[]={"qwertyuiop","asdfghjkl","zxcvbnm.,?"};
   const char* special[]={"1234567890","!@#$%&*()","-_=+/:;?'"};
   const char* hexKeys[]={"1234567890","abcdef",""};
@@ -118,8 +122,9 @@ void drawTextEditor() {
   if(hex){smallButton(12,180,96,30,"Clear");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("0-9 and a-f",122,190,1);}
   else {smallButton(12,180,46,30,upperCase?"abc":"ABC");smallButton(62,180,46,30,(textPurpose==12||textPurpose==13)?(credentialSymbols==0?"123":credentialSymbols==1?"More":"abc"):symbols?"abc":"123");smallButton(112,180,100,30,"Space");}
   smallButton(216,180,92,30,"Delete");
-  smallButton(12,214,68,23,"Cancel");smallButton(228,214,80,23,"Done");
-  lcd.setTextColor(TFT_WHITE,BG);lcd.drawString((String(editText.length())+"/"+String(textLimit)).c_str(),112,220,1);
+  }
+  if(full){smallButton(12,214,68,23,"Cancel");smallButton(228,214,80,23,"Done");}
+  drawnAt=lcd.clears();oldPurpose=textPurpose;oldUpper=upperCase;oldSymbols=symbols;oldCredentials=credentialSymbols;
 }
 void showConfirm(ManageAction action) {
   confirmAction=action;confirmReturn=screen;screen=Screen::CONFIRM;

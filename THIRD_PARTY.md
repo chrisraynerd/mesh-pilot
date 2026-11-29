@@ -21,3 +21,9 @@ official MeshCore product.
 - ISRG root certificates from https://letsencrypt.org/certs/gen-y/root-ye.pem and
   https://letsencrypt.org/certs/gen-y/root-yr.pem, embedded for HTTPS verification.
 - Weather data: Open-Meteo, https://open-meteo.com/ (attribution in replies).
+
+- The 3.5-inch renderer uses FreeSans12pt7b glyph data bundled with TFT_eSPI,
+  originating in the Adafruit GFX Free Fonts collection / GNU FreeFont.
+  The font source and notices remain with that dependency:
+  https://github.com/Bodmer/TFT_eSPI/tree/v2.5.43/Fonts/GFXFF
+  and https://www.gnu.org/software/freefont/ .

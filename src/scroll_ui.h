@@ -4,9 +4,9 @@ struct TimelineBubble {uint64_t id;int message,top,height,x,width;String sender,
 std::vector<TimelineBubble> timelineBubbles;
 scroll_tools::Position chatPosition;
 String timelineKey;
-TFT_eSprite chatCanvas(&lcd);
+PilotCanvas chatCanvas(&lcd);
 bool chatCanvasReady=false,chatCanvasAttempted=false;
-int chatBandHeight=16;
+int chatBandHeight=8;
 bool chatGesture=false,chatMoved=false;
 int chatSamples[3]={},chatSample=0,chatLastY=0,chatStartY=0;
 uint32_t chatLastDown=0,chatLastPaint=0;
@@ -32,7 +32,7 @@ std::vector<BubbleLine> bubbleLines(const String& text){
   }if(rows.empty())rows.push_back({0,0,0});return rows;
 }
 
-void bubbleIcon(TFT_eSprite& t,uint8_t icon,int x,int y,uint16_t background){
+void bubbleIcon(PilotCanvas& t,uint8_t icon,int x,int y,uint16_t background){
   const uint16_t yellow=0xFEA0,red=0xF986;int cx=x+8,cy=y+8;
   if(icon==1){t.fillCircle(x+5,y+5,4,red);t.fillCircle(x+11,y+5,4,red);t.fillTriangle(x+1,y+6,x+15,y+6,x+8,y+15,red);}
   else if(icon==3){t.drawLine(x+2,y+8,x+6,y+12,TFT_GREEN);t.drawLine(x+6,y+12,x+14,y+3,TFT_GREEN);t.drawLine(x+2,y+9,x+6,y+13,TFT_GREEN);t.drawLine(x+6,y+13,x+14,y+4,TFT_GREEN);}
@@ -53,29 +53,29 @@ String bubbleStatus(const ChatMessage& m){
     case field::SendState::REJECTED:return "Rejected";default:return "Unconfirmed";}}
   return "Unconfirmed";
 }
-void drawBubble(TFT_eSprite& target,const TimelineBubble& b,int y){
+void drawBubble(PilotCanvas& target,const TimelineBubble& b,int y){
   bool outgoing=messages[b.message].outgoing;uint16_t background=outgoing?uint16_t(0x124B):uint16_t(0x2968);
   target.fillRoundRect(b.x,y,b.width,b.height-7,8,background);
   target.setTextSize(1);target.setTextColor(outgoing?uint16_t(0x8FFB):uint16_t(0xFD8E),background);target.drawString(b.sender,b.x+9,y+6,1);
   int quoteEnd=b.body.startsWith("> ")?b.body.indexOf('\n'):-1;if(quoteEnd<4||quoteEnd>=48)quoteEnd=-1;
-  for(size_t line=0;line<b.lines.size();line++){int yy=y+20+int(line)*19;if(yy+17<=0||yy>=target.height())continue;
+  for(size_t line=0;line<b.lines.size();line++){int yy=y+20+int(line)*19;if(yy+pilot_fonts::height(2)<=0||yy>=target.height())continue;
     auto& row=b.lines[line];int x=b.x+9;bool quoted=row.start<quoteEnd;
     if(quoted)target.drawFastVLine(b.x+5,yy,17,ACCENT);
     for(int i=row.start;i<row.end;i++){uint8_t c=b.body[i];if(c>=128)bubbleIcon(target,c-128,x,yy,background);
       else {char glyph[2]={char(c),0};target.setTextColor(quoted?uint16_t(0xA65F):TFT_WHITE,background);target.drawString(glyph,x,yy,2);}x+=bubbleCharWidth(c);}}
   String meta=b.time,delivery=bubbleStatus(messages[b.message]);if(delivery.length())meta+="  "+delivery;
-  target.setTextColor(0x5C7F,background);target.drawString(meta,b.x+b.width-9-meta.length()*6,y+6,1);
+  target.setTextColor(0x5C7F,background);target.drawString(meta,b.x+b.width-9-lcd.textWidth(meta,1),y+6,1);
 }
 void paintTimeline(){
   if(!chatCanvasAttempted){chatCanvasAttempted=true;chatCanvas.setColorDepth(16);
-    for(chatBandHeight=16;chatBandHeight>=1;chatBandHeight/=2)if(chatCanvas.createSprite(CHAT_WIDTH,chatBandHeight)){chatCanvasReady=true;break;}
+    for(chatBandHeight=8;chatBandHeight>=1;chatBandHeight/=2)if(chatCanvas.createSprite(CHAT_WIDTH,chatBandHeight)){chatCanvasReady=true;break;}
     Serial.printf("Chat bubbles: %s; band rows %d; free heap %u\n",chatCanvasReady?"buffered strips":"unavailable",chatBandHeight,ESP.getFreeHeap());}
   int padding=max(0,CHAT_HEIGHT-chatPosition.height);lcd.setTextSize(1);
   for(const auto& b:timelineBubbles){int y=padding+b.top-chatPosition.offset;if(y<CHAT_HEIGHT&&y+b.height-7>0)noteRead(messages[b.message]);}
   if(chatCanvasReady){chatCanvas.setTextSize(1);chatCanvas.setTextDatum(TL_DATUM);
-    for(int top=0;top<CHAT_HEIGHT;top+=chatBandHeight){chatCanvas.fillSprite(BG);
+    for(int top=0;top<CHAT_HEIGHT;top+=chatBandHeight){chatCanvas.setOrigin(CHAT_Y+top);chatCanvas.fillSprite(BG);
       for(const auto& b:timelineBubbles){int y=padding+b.top-chatPosition.offset-top;if(y+b.height<=0||y>=chatBandHeight)continue;drawBubble(chatCanvas,b,y);}
-      if(timelineBubbles.empty()){chatCanvas.setTextColor(TFT_WHITE,BG);chatCanvas.drawString("No messages yet.",0,12-top,2);}lcd.pushLogicalSprite(chatCanvas,CHAT_X,CHAT_Y+top);}
+      if(timelineBubbles.empty()){chatCanvas.setTextColor(TFT_WHITE,BG);chatCanvas.drawString("No messages yet.",0,12-top,2);}lcd.pushCanvas(chatCanvas,CHAT_X,CHAT_Y+top);}
   }else {lcd.fillRect(CHAT_X,CHAT_Y,CHAT_WIDTH,CHAT_HEIGHT,BG);lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("Low display memory. Reopen chat.",CHAT_X,CHAT_Y+20,2);}
   lcd.fillRect(311,CHAT_Y,3,CHAT_HEIGHT,BG);if(chatPosition.maximum()>0){int thumb=max(10,CHAT_HEIGHT*CHAT_HEIGHT/chatPosition.height);int top=chatPosition.offset*(CHAT_HEIGHT-thumb)/chatPosition.maximum();lcd.fillRect(311,CHAT_Y+top,3,thumb,ACCENT);}chatLastPaint=millis();
 }
@@ -89,10 +89,9 @@ void buildTimeline(bool inbox){
     b.id=(uint64_t(m.outgoing?0x80000000u:m.sequence)<<32)|m.timestamp;b.message=index;b.top=height;
     b.sender=m.outgoing?"You":flow.text.substring(6,flow.userEnd-2);
     b.body=bubbleBody(flow.text.substring(flow.userEnd));b.time=flow.text.substring(0,5);b.lines=bubbleLines(b.body);
-    String delivery=bubbleStatus(m);int metaWidth=(b.time.length()+(delivery.length()?2+delivery.length():0))*6;
-    int nameChars=(268-18-12-metaWidth)/6;
-    if(int(b.sender.length())>nameChars)b.sender=b.sender.substring(0,nameChars-3)+"...";
-    int width=int(b.sender.length())*6+12+metaWidth;for(const auto& row:b.lines)width=max(width,row.width);
+    String delivery=bubbleStatus(m);int metaWidth=lcd.textWidth(b.time+(delivery.length()?"  "+delivery:String("")),1);
+    while(b.sender.length()>1&&lcd.textWidth(b.sender,1)>268-18-12-metaWidth)b.sender.remove(b.sender.length()-1);
+    int width=lcd.textWidth(b.sender,1)+12+metaWidth;for(const auto& row:b.lines)width=max(width,row.width);
     b.width=min(268,max(92,width+18));b.x=m.outgoing?CHAT_WIDTH-b.width:0;b.height=31+b.lines.size()*19;height+=b.height;timelineBubbles.push_back(std::move(b));}
   if(reset){chatPosition.reset(height);chatGesture=false;}else{int anchor=0;if(anchorId)for(const auto& b:timelineBubbles)if(b.id==anchorId){anchor=b.top+within;break;}chatPosition.resize(height,anchor);}
   timelineKey=key;resetChatView=false;
@@ -149,14 +148,17 @@ bool scrollUiSelfTest(){
   messages.clear();incomingSequence=0;timelineBubbles.clear();timelineKey="";chatPosition.reset(0);screen=original;currentChannel=originalChannel;resetChatView=true;return ok;
 }
 bool scrollBandSelfTest(){
-  TFT_eSprite reference(&lcd),band(&lcd);reference.setColorDepth(16);band.setColorDepth(16);
-  if(!reference.createSprite(CHAT_WIDTH,96)||!band.createSprite(CHAT_WIDTH,8)){reference.deleteSprite();band.deleteSprite();return false;}
+  PilotCanvas reference(&lcd),band(&lcd);reference.setColorDepth(16);band.setColorDepth(16);
+  if(!reference.createSprite(CHAT_WIDTH,32)||!band.createSprite(CHAT_WIDTH,8)){reference.deleteSprite();band.deleteSprite();Serial.println("Native band fixture allocation failed");return false;}
   messages.push_back({0,false,"",1,{},false,1});TimelineBubble b{};b.message=0;b.x=0;b.width=268;b.height=69;b.sender="Fixture";b.time="12:34";
   bool ok=true;const char* samples[]={"Hello [heart] [smile] [thumbs up] [warning] [check] [SOS] [cat] [hand] [laugh]","> Alice: Meet at the gate\nOn my way [thumbs up]"};
   auto split=bubbleLines("abc\ndef");ok=split.size()==2&&split[0].start==0&&split[0].end==3&&split[1].start==4&&split[1].end==7;
   for(const char* sample:samples){b.body=bubbleBody(sample);b.lines=bubbleLines(b.body);b.height=31+b.lines.size()*19;
-    reference.fillSprite(BG);drawBubble(reference,b,-5);
-    for(int top=0;top<96;top+=8){band.fillSprite(BG);drawBubble(band,b,-5-top);for(int y=0;y<8;y++)for(int x=0;x<CHAT_WIDTH;x++)if(reference.readPixel(x,top+y)!=band.readPixel(x,y))ok=false;}
+    for(int window=0;window<96;window+=32){reference.setOrigin(CHAT_Y+window);reference.fillSprite(BG);drawBubble(reference,b,-5-window);
+      for(int top=window;top<window+32;top+=8){band.setOrigin(CHAT_Y+top);band.fillSprite(BG);drawBubble(band,b,-5-top);int offset=pilot_fonts::y(CHAT_Y+top)-pilot_fonts::y(CHAT_Y+window);
+        for(int y=0;y<band.nativeHeight();y++)for(int x=0;x<pilot_fonts::x(CHAT_WIDTH);x++)if(reference.native().readPixel(x,offset+y)!=band.native().readPixel(x,y)){if(ok)Serial.printf("Band mismatch: top=%d x=%d y=%d ref=%04x band=%04x\n",top,x,y,reference.native().readPixel(x,offset+y),band.native().readPixel(x,y));ok=false;}
+      }
+    }
   }
   messages.clear();reference.deleteSprite();band.deleteSprite();return ok;
 }
@@ -166,11 +168,12 @@ void chatPreview(){
   Screen savedScreen=screen;uint8_t savedChannel=currentChannel;bool savedReset=resetChatView;uint32_t savedSequence=incomingSequence;
   messages.clear();screen=Screen::CHAT;currentChannel=0;resetChatView=true;
   remember(0,false,"Alex: Meet at the bridge",43200);remember(0,false,"Me: > Alex: Meet at the bridge\nOn my way [thumbs up]",43260,nullptr,true);buildTimeline(false);
-  TFT_eSprite preview(&lcd);preview.setColorDepth(16);
+  PilotCanvas preview(&lcd);preview.setColorDepth(16);
   if(preview.createSprite(CHAT_WIDTH,8)){
-    Serial.printf("PREVIEW %d %d\n",CHAT_WIDTH,CHAT_HEIGHT);
-    uint8_t row[CHAT_WIDTH*2];for(int top=0;top<CHAT_HEIGHT;top+=8){preview.fillSprite(BG);for(const auto& b:timelineBubbles)drawBubble(preview,b,max(0,CHAT_HEIGHT-chatPosition.height)+b.top-chatPosition.offset-top);
-      for(int y=0;y<8&&top+y<CHAT_HEIGHT;y++){for(int x=0;x<CHAT_WIDTH;x++){uint16_t pixel=preview.readPixel(x,y);row[x*2]=pixel>>8;row[x*2+1]=pixel;}Serial.write(row,sizeof(row));}}
+    int nativeWidth=pilot_fonts::x(CHAT_WIDTH),nativeHeight=pilot_fonts::y(CHAT_Y+CHAT_HEIGHT)-pilot_fonts::y(CHAT_Y);
+    Serial.printf("PREVIEW %d %d\n",nativeWidth,nativeHeight);
+    uint8_t row[480*2];for(int top=0;top<CHAT_HEIGHT;top+=8){preview.setOrigin(CHAT_Y+top);preview.fillSprite(BG);for(const auto& b:timelineBubbles)drawBubble(preview,b,max(0,CHAT_HEIGHT-chatPosition.height)+b.top-chatPosition.offset-top);
+      for(int y=0;y<preview.nativeHeight();y++){for(int x=0;x<nativeWidth;x++){uint16_t pixel=preview.native().readPixel(x,y);row[x*2]=pixel>>8;row[x*2+1]=pixel;}Serial.write(row,nativeWidth*2);}}
     Serial.println("\nPREVIEW END");preview.deleteSprite();
   }
   messages=std::move(savedMessages);timelineBubbles=std::move(savedBubbles);chatPosition=savedPosition;timelineKey=savedKey;screen=savedScreen;currentChannel=savedChannel;resetChatView=savedReset;incomingSequence=savedSequence;

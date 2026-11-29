@@ -373,7 +373,7 @@ void button(int x, int y, int w, const char* label) {
 }
 void home() {
   screen=Screen::HOME;
-  header("Mesh Pilot / 0.23.0");
+  header("Mesh Pilot / 0.24.0");
   lcd.drawString("Screen + touch ready",12,48,2);
   lcd.drawString("Heltec stays on MeshCore firmware.",12,72,2);
   lcd.drawString("Turn on your Heltec, then scan.",12,96,2);
@@ -475,13 +475,13 @@ void drawPin() {
   lcd.drawString("no PIN only",210,201,2);
 }
 void linkScreen(const char* title, const char* detail) {
-  screen=Screen::LINK;
-  header(title);
+  bool same=screen==Screen::LINK;screen=Screen::LINK;
+  if(same){lcd.fillRect(12,4,296,28,BG);lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(title,12,10,2);lcd.fillRect(12,76,296,30,BG);}
+  else header(title);
   if(activeName.length())lcd.drawString(displayText(activeName).substring(0,35),12,47,2);
   lcd.drawString(detail,12,80,2);
-  lcd.drawString("Keep the phone app disconnected.",12,120,2);
-  button(12,184,190,"Back to radios");
-  if(prefs.getString("radioAddr","").length())button(212,184,96,"Saved");
+  if(!same){lcd.drawString("Keep the phone app disconnected.",12,120,2);
+    button(12,184,190,"Back to radios");if(prefs.getString("radioAddr","").length())button(212,184,96,"Saved");}
 }
 void failLink(const char* detail,bool retry=true) {
   resetBotLink();
@@ -702,17 +702,24 @@ void fetchChannel() {
 }
 void smallButton(int x,int y,int w,int h,const char* label) {
   lcd.fillRoundRect(x,y,w,h,4,PANEL);lcd.setTextColor(ACCENT,PANEL);
-  lcd.drawCentreString(label,x+w/2,y+(h-16)/2,2);
+  String text=label;
+  if(lcd.textWidth(text,2)>w-8){while(text.length()&&lcd.textWidth(text+"...",2)>w-8)text.remove(text.length()-1);text+="...";}
+  lcd.drawCentreString(text,x+w/2,y+(h-pilot_fonts::height(2))/2,2);
 }
 void paintFooter() {
   bool compose=screen==Screen::COMPOSE;
   if(!compose&&screen!=Screen::CHAT&&screen!=Screen::DIRECT_CHAT&&screen!=Screen::INBOX)return;
   int x=compose?86:12,y=compose?214:212,width=compose?138:296;
-  lcd.fillRect(x,y,width,compose?23:18,BG);lcd.setTextSize(1);lcd.setTextDatum(TL_DATUM);
+  lcd.setTextSize(1);lcd.setTextDatum(TL_DATUM);
   bool feedback=feedbackText.length()&&int32_t(feedbackUntil-millis())>0&&!storageBlocked;
   lcd.setTextColor(feedback?feedbackColour:storageBlocked?TFT_ORANGE:TFT_WHITE,BG);
   String normal=(statusLine=="Connected"||statusLine=="New message saved"||statusLine=="")?idleStatus():statusLine;
   String line=feedback?feedbackText:storageBlocked?String("History storage unavailable; reception paused"):normal;
+  static String oldLine;static uint32_t oldClear=0;static Screen oldScreen=Screen::HOME;static uint16_t oldColour=0;
+  uint16_t colour=feedback?feedbackColour:storageBlocked?TFT_ORANGE:TFT_WHITE;
+  if(oldLine==line&&oldClear==lcd.clears()&&oldScreen==screen&&oldColour==colour)return;
+  oldLine=line;oldClear=lcd.clears();oldScreen=screen;oldColour=colour;
+  lcd.fillRect(x,y,width,compose?23:18,BG);
   lcd.drawString(line.substring(0,width/6),x,compose?220:215,1);
 }
 void deliveryFeedback(const String& text,uint16_t colour,uint32_t duration) {
@@ -786,9 +793,9 @@ void wrapped(const String& text,int x,int y,int maxLines) {
   lcd.setTextFont(1);lcd.setTextSize(1);lcd.setTextColor(TFT_WHITE,BG);
   int pos=0;for(int line=0;line<maxLines && pos<int(text.length());line++) {
     int end=min(pos+48,int(text.length())),newline=text.indexOf('\n',pos);if(newline>=pos&&newline<end)end=newline;
-    lcd.drawString(text.substring(pos,end),x,y+line*11,1);pos=end;if(pos<int(text.length())&&text[pos]=='\n')pos++;
+    lcd.drawString(text.substring(pos,end),x,y+line*pilot_fonts::height(1),1);pos=end;if(pos<int(text.length())&&text[pos]=='\n')pos++;
   }
-  if(pos<int(text.length())) lcd.drawString("...",x+282,y+(maxLines-1)*11,1);
+  if(pos<int(text.length())) lcd.drawString("...",x+282,y+(maxLines-1)*pilot_fonts::height(1),1);
 }
 std::vector<int> visibleMessages(bool inbox) {
   std::vector<int> out;for(size_t i=0;i<messages.size();i++)
@@ -839,24 +846,43 @@ void drawContactList(bool nodes) {
   lcd.drawString(info.substring(0,49),12,215,1);
 }
 void drawDirectPicker() { drawContactList(false); }
-void drawCompose() {
-  screen=Screen::COMPOSE;size_t quoted=composingDirect?0:reply_tools::prefix(draft.c_str());
-  header(((quoted?"Reply: ":"To: ")+displayText(composingDirect?directName:channels[currentChannel])).substring(0,quoted?23:36).c_str());
-  if(quoted){smallButton(232,4,76,26,"Remove");lcd.setTextColor(0x5C7F,BG);lcd.drawString(draft.substring(0,quoted-1),12,39,1);
-    String body=draft.substring(quoted);wrapped(body.length()>96?body.substring(body.length()-96):body,12,49,2);
-  }else wrapped(draft.length()>96?draft.substring(draft.length()-96):draft,12,40,2);
-  lcd.setTextColor(TFT_WHITE,BG);lcd.drawString((String(draft.length())+"/120").c_str(),260,quoted?71:67,1);
-  const char* rowsNormal[]={"qwertyuiop","asdfghjkl","zxcvbnm.,?"};
-  const char* rowsSymbols[]={"1234567890","!@#$%&*()","-_=+/:;?'"};
-  for(int row=0;row<3;row++) {
-    String keys=symbols?rowsSymbols[row]:rowsNormal[row];if(upperCase&&!symbols)keys.toUpperCase();
-    int width=296/keys.length();
-    for(size_t col=0;col<keys.length();col++) { char label[]={keys[col],0};smallButton(12+col*width,83+row*32,width-2,29,label); }
+// Refresh just the input region, in buffered native-resolution bands.
+void paintEntryArea(bool compose){
+  PilotCanvas band(&lcd);band.setColorDepth(16);int rows=4;
+  while(rows>=1&&!band.createSprite(296,rows))rows/=2;
+  if(!rows)return;
+  size_t quote=compose&&!composingDirect?reply_tools::prefix(draft.c_str()):0;
+  String text=compose?(quote?draft.substring(quote):draft):(textPurpose==13?String("****************************************************************").substring(0,editText.length()):displayText(editText));
+  if(compose&&text.length()>96)text=text.substring(text.length()-96);
+  int lines=compose?2:3,lineHeight=pilot_fonts::height(1),start=quote?52:40;
+  String split[3];int pos=0;
+  for(int line=0;line<lines&&pos<int(text.length());line++){
+    int limit=(!compose&&line==2)||(quote&&line==1)?232:292;
+    int end=pos;while(end<int(text.length())&&text[end]!='\n'&&lcd.textWidth(text.substring(pos,end+1),1)<=limit)end++;
+    if(end==pos&&text[pos]!='\n')end++;split[line]=text.substring(pos,end);pos=end;if(pos<int(text.length())&&text[pos]=='\n')pos++;
   }
-  smallButton(12,180,46,30,upperCase?"abc":"ABC");smallButton(62,180,46,30,symbols?"abc":"123");
-  smallButton(112,180,100,30,"Space");smallButton(216,180,92,30,"Delete");
-  smallButton(12,214,68,23,"Back");smallButton(228,214,80,23,"Send");
-  paintFooter();
+  for(int top=39;top<83;top+=rows){band.setOrigin(top);band.fillSprite(BG);band.setTextColor(TFT_WHITE,BG);
+    if(quote){band.setTextColor(0x5C7F,BG);band.drawString(draft.substring(0,quote-1),0,39-top,1);band.setTextColor(TFT_WHITE,BG);}
+    for(int line=0;line<lines;line++)band.drawString(split[line],0,start+line*lineHeight-top,1);
+    String count=String(compose?draft.length():editText.length())+"/"+String(compose?120:textLimit);
+    band.drawString(count,296-lcd.textWidth(count,1),71-top,1);lcd.pushCanvas(band,12,top);
+  }band.deleteSprite();
+}
+void drawCompose() {
+  static uint32_t drawnAt=0;static String oldTitle;static bool oldQuote=false,oldUpper=false,oldSymbols=false;
+  size_t quoted=composingDirect?0:reply_tools::prefix(draft.c_str());
+  String title=((quoted?"Reply: ":"To: ")+displayText(composingDirect?directName:channels[currentChannel])).substring(0,quoted?23:36);
+  bool full=screen!=Screen::COMPOSE||drawnAt!=lcd.clears()||oldTitle!=title||oldQuote!=bool(quoted);
+  bool keyboard=full||oldUpper!=upperCase||oldSymbols!=symbols;screen=Screen::COMPOSE;
+  if(full){header(title.c_str());if(quoted)smallButton(232,4,76,26,"Remove");smallButton(12,214,68,23,"Back");smallButton(228,214,80,23,"Send");}
+  paintEntryArea(true);
+  if(keyboard){
+    const char* rowsNormal[]={"qwertyuiop","asdfghjkl","zxcvbnm.,?"};const char* rowsSymbols[]={"1234567890","!@#$%&*()","-_=+/:;?'"};
+    for(int row=0;row<3;row++){String keys=symbols?rowsSymbols[row]:rowsNormal[row];if(upperCase&&!symbols)keys.toUpperCase();int width=296/keys.length();
+      for(size_t col=0;col<keys.length();col++){char label[]={keys[col],0};smallButton(12+col*width,83+row*32,width-2,29,label);}}
+    smallButton(12,180,46,30,upperCase?"abc":"ABC");smallButton(62,180,46,30,symbols?"abc":"123");smallButton(112,180,100,30,"Space");smallButton(216,180,92,30,"Delete");
+  }
+  drawnAt=lcd.clears();oldTitle=title;oldQuote=quoted;oldUpper=upperCase;oldSymbols=symbols;paintFooter();
 }
 void refreshMessageScreen() {
   if(screen==Screen::CHAT)drawChat();else if(screen==Screen::DIRECT_CHAT)drawDirectChat();else if(screen==Screen::CHANNELS)drawChannels();else if(screen==Screen::INBOX)drawInbox();
@@ -1179,8 +1205,8 @@ void processReplies() {
 }
 void setup() {
   Serial.begin(115200);delay(300);
-  Serial.printf("Mesh Pilot 0.23.0 / %s\n",PILOT_BOARD);
-  pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,HIGH);
+  Serial.printf("Mesh Pilot 0.24.0 / %s\n",PILOT_BOARD);
+  pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,LOW);
   pinMode(33,OUTPUT);digitalWrite(33,HIGH);
   lcd.init();lcd.setRotation(1);
   #ifdef MESH_PILOT_ESP32_035
@@ -1191,11 +1217,18 @@ void setup() {
   touch.setRotation(1);
   prefs.begin("meshterm",false);
   brightness=prefs.getUChar("light",255);brightness=max(uint8_t(40),brightness);autoDim=prefs.getBool("dim",true);
-  ledcSetup(7,5000,8);ledcAttachPin(PILOT_BACKLIGHT,7);ledcWrite(7,brightness);lastTouchAt=millis();
+  ledcSetup(7,5000,8);ledcAttachPin(PILOT_BACKLIGHT,7);ledcWrite(7,0);lastTouchAt=millis();
+  header("Mesh Pilot");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("Starting...",12,65,2);ledcWrite(7,brightness);
+  lcd.suspendOutput(true);
+  uint32_t bootClears=lcd.clears();
   clockBase=max(uint32_t(BUILD_UNIX_TIME),uint32_t(prefs.getULong("timeLast",0)));clockAt=millis();
   fixtureMode=true;
-  bool checksPassed=pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&scrollBandSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&botUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
+  bool entryCheck=entryDisplaySelfTest(),bandCheck=scrollBandSelfTest();
+  Serial.printf("Input repaint fixtures: %s; native chat bands: %s\n",entryCheck?"passed":"FAILED",bandCheck?"passed":"FAILED");
+  bool checksPassed=entryCheck&&bandCheck&&pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&botUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
+  checksPassed=checksPassed&&lcd.clears()==bootClears;
   fixtureMode=false;
+  lcd.suspendOutput(false);
   if(!checksPassed){Serial.println("Boot fixtures FAILED");header("Protocol/text/send check failed");while(true)delay(1000);}
   Serial.println("Message, network, Unicode, clock, delivery, management, terminal, scrolling, nearby discovery, field, antenna and bot fixtures passed");
   storageReady=LittleFS.begin(false);

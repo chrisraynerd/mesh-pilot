@@ -2,7 +2,7 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.23.0**.
+Current development version: **0.24.0**.
 
 See [quoted channel replies](#quoted-channel-replies-021) and
 [current bot controls and commands](#checkbox-bots-and-command-aliases-020).
@@ -1139,3 +1139,50 @@ reception-file round-trip/corruption checks and existing read-marker/draft
 storage checks passed. No automated RF test messages were sent. New live RF
 reports still need a real matching repeat; visual/touch feedback from the user
 is pending.
+
+
+## Sharper 3.5-inch text and reduced redraws (0.24)
+
+The ESP32-035 now rasterises text at the physical panel resolution instead of
+stretching the smaller screen's letter bitmaps. Main text uses the FreeSans
+12-point glyphs bundled with TFT_eSPI; compact text uses its native 16-pixel
+font. Touch positions and button geometry remain unchanged. Chat bubbles and
+icons are drawn in small native-resolution bands, with the absolute vertical
+origin preserved across band boundaries. No full-screen framebuffer or PSRAM
+is required. The original 2.8-inch target retains its existing fonts.
+
+Message composition and all shared text editors (including Wi-Fi and bot fields)
+now redraw only the buffered input region as characters are added or deleted.
+The keyboard is repainted when its case/symbol layout changes. Unchanged footer
+text is left alone. A changed destination, quote layout or screen entry still
+rebuilds the appropriate screen. Wi-Fi passwords remain masked, and editing
+never sends a message automatically.
+
+Startup shows a steady Starting screen while internal fixtures run with panel
+output suspended. Failures become visible after output resumes; checks remain
+enabled. Later Bluetooth connection stages update their heading and status area
+without repeatedly clearing the whole screen. Existing calibration, credentials,
+BLE bonds, journals, bots and radio settings retain their formats.
+
+Device fixtures check that repeated typing, deleting, spacing and keyboard-mode
+changes do not request full-screen clears, including the password editor. They
+also compare native chat strips pixel-for-pixel against a larger off-screen
+reference (including quotes and icons), and check that startup tests leave the
+visible startup screen untouched. The USB CHATPREVIEW diagnostic still uses
+invented messages only; on the 3.5-inch target it now exports native pixels.
+
+
+Native-resolution sample, rendered by the ESP32-035 using invented messages
+(no private history or RF transmission):
+
+![Native chat text sample](docs/chat-native-024-preview.png)
+
+### 0.24 validation
+
+The connected ESP32-035 passed the input repaint and native-band pixel
+comparisons, followed by the existing protocol, storage-independent, touch,
+scroll, delivery, discovery and bot startup fixtures. It reconnected through its
+saved Bluetooth bond, with all 256 contacts loaded. The reference comparison
+uses bounded 32-row windows to fit this board's internal RAM. Physical typing
+and text-readability confirmation from the user remains pending. Updates were
+app-only; no calibration, pairing, Wi-Fi or journal erase was performed.

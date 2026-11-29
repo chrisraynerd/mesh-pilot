@@ -1183,6 +1183,6 @@ The connected ESP32-035 passed the input repaint and native-band pixel
 comparisons, followed by the existing protocol, storage-independent, touch,
 scroll, delivery, discovery and bot startup fixtures. It reconnected through its
 saved Bluetooth bond, with all 256 contacts loaded. The reference comparison
-uses bounded 32-row windows to fit this board's internal RAM. Physical typing
-and text-readability confirmation from the user remains pending. Updates were
+uses bounded 32-row windows to fit this board's internal RAM. The user confirmed
+steady typing and clearer text after installation. Updates were
 app-only; no calibration, pairing, Wi-Fi or journal erase was performed.

@@ -305,7 +305,7 @@ bool managementTouch(int x,int y) {
   if(screen==Screen::NODE) {
     if(x>=180&&x<=240&&y>=4&&y<=30)startManagement(ManageAction::FAVOURITE);
     else if(x>=244&&x<=308&&y>=4&&y<=30)openContactEditor(false);
-    else if(y>=177&&y<=205){if(x>=12&&x<=104){if(nodeSelected>=0&&nodeSelected<int(contacts.size())&&contacts[nodeSelected].type==1)openDirectContact();else requestProbe(false);}else if(x>=110&&x<=202)requestProbe(true);else if(x>=208&&x<=308){if(contactsForDirect)drawDirectPicker();else drawNodes();}}return true;
+    else if(y>=177&&y<=205){if(x>=12&&x<=104){if(nodeSelected>=0&&nodeSelected<int(contacts.size())&&contacts[nodeSelected].type==1)openDirectContact();else if(nodeSelected>=0&&nodeSelected<int(contacts.size())&&contacts[nodeSelected].type==2)drawRemoteMenu();else requestProbe(false);}else if(x>=110&&x<=202)requestProbe(true);else if(x>=208&&x<=308){if(contactsForDirect)drawDirectPicker();else drawNodes();}}return true;
   }
   return true;
 }

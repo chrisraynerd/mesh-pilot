@@ -114,6 +114,7 @@ bool requestWeather(const String& input,bool forBot){
   if(!wifiEnabled||WiFi.status()!=WL_CONNECTED)error="Internet unavailable";
   else if(!clockTrusted)error="Set the clock before secure weather lookup";
   else if(weatherBusy)error="Weather lookup busy; try later";
+  else if(remoteWaiting||networkAction!=NetworkAction::NONE)error="Radio check running; try weather shortly";
 
   if(error.length()){cached=cachedWeather(place.c_str(),21600000);deliverWeather(cached>=0?cachedReply(cached):error,forBot);return false;}
   if(!parkWeatherContacts()){deliverWeather("Wait for contacts to load, or check storage",forBot);return false;}

@@ -1,175 +1,214 @@
-# Mesh Pilot
+# Mesh Pilot user guide
 
-For a new display, complete its three-cross touch calibration, then scan for
-your Heltec and enter its Bluetooth PIN on the display. The 3.5-inch ESP32-035
-uses the `esp32_035` firmware; the 2.8-inch LCDWiki uses `e32r28t`.
+Current for **0.26.0**. Mesh Pilot uses the display for reading, typing and tools;
+your Heltec provides the MeshCore radio. Internet is optional. Messaging,
+contacts, channels, discovery, coverage tests and offline bots work without it.
+Weather needs internet or an explicitly labelled cached report.
 
-Keep the Heltec powered and disconnect the phone app. Mesh Pilot remembers its
-Bluetooth pairing and reconnects automatically while **Auto link** is on.
+## Connect
 
-- **Channel > Write** sends a group message.
-- **Contacts > person > Message > Write** opens a direct conversation.
-- **Tools > Channels** adds or edits hashtag/private channels.
-- **Watch > All nodes** lists people, repeaters and other discovered nodes.
-- **Tools > Setup** shows Heltec battery voltage and storage, brightness, dimming and
-  automatic-link controls. **Clock** sets UTC time offline.
+On a new display, hold each of the three calibration crosses, releasing between
+taps. Keep the Heltec powered and disconnect the phone app. Find your radio,
+enter its six-digit Bluetooth PIN on the display, then connect. Pairing and
+calibration survive updates. With **Auto link** on, restarts and dropped links
+reconnect automatically. No message or draft is automatically resent.
 
-In a conversation, hold the stylus on the text and drag **down for older**
-messages or **up toward newer** messages. **Latest** jumps to the bottom.
-New messages follow automatically only while you are at the bottom; otherwise
-**New messages** lets you jump down when ready. Write and Back stay fixed.
-There is no need to press Older/Newer buttons.
+The 3.5-inch ESP32-035 uses `esp32_035` firmware; the 2.8-inch LCDWiki uses
+`e32r28t`. Install the matching build. Normal app-only updates keep saved data.
 
-Numbers beside channels and people indicate unread messages. While the screen
-is dimmed, new messages stay unread. The first tap wakes the screen and does
-not press a button. Bluetooth and reception continue while dimmed.
-
-An unsent draft saves locally after about two seconds without editing. It can
-return after a restart or dropped connection for review. **You must tap Send**;
-Mesh Pilot never sends or retries a draft automatically. Only one active draft
-is kept per radio. Switching to another recipient clears the current draft,
-as in earlier versions. A channel draft is restored only if its key still matches.
-
-Send feedback appears temporarily along the bottom:
-
-- **Radio accepted**: your Heltec accepted the message command.
-- **Repeat heard**: a relayed copy was heard; individual delivery is unconfirmed.
-- **Delivered** on a direct message: a matching recipient-radio acknowledgement.
-- **No repeat / No ACK**: no confirmation; this does not prove delivery failed.
-
-If you see an uncertain send, check before retrying. A saved contact or Bluetooth
-link alone does not establish a working path through the mesh.
-
-For contact/channel entry details, see [the contact and channel guide](QUICK-START-0.9.md).
-
-To check nearby repeaters, open **Tools > Connection > Discover > Discover nearby > Scan**.
-Wait 30 seconds. A listed reply confirms a direct two-way link at that moment.
-Tap it for signal details. No replies means unconfirmed; hidden or older
-repeaters may not answer. This does not test onward coverage through the mesh.
-
-**Tools > Connection > Discover > Flood advert > Send flood advert** announces your Heltec's
-identity so others can learn about you. Repeaters may pass it onwards. It does
-not ask for replies, so it cannot confirm coverage. Each action sends once;
-wait one minute before retrying the same action.
-
-**Tools > Connection** now separates Bluetooth connection, heard radio traffic and confirmed
-radio replies, with the age of each observation. **Stats** opens the previous
-counter/settings page. **Sent** keeps recent send outcomes after the temporary
-notice disappears. To inspect a message, hold it still for about 0.7 seconds, then release.
-Short taps do nothing; dragging scrolls.
-Older messages may say their result was not recorded.
-
-To compare locations, choose **Tools > Coverage > New test**, tap **Name this
-place**, type a short label and press **Done**, then **Start test**. Wait 30
-seconds. The notebook keeps your latest 12 tests, including inconclusive tests
-with no replies. Tap a test and then a repeater to inspect both signal readings.
-**Again** prepares a new test at the same place. Tests send only when started
-and respect the one-minute retry pause. An interrupted test is marked incomplete.
-
-For antenna comparisons, open **Tools > Coverage > Antennas > New**. Set a place,
-names for A and B, and one target repeater. Create the comparison, then choose
-**Run stage > Run this stage** with antenna A fitted. Each stage sends three
-requests at least a minute apart; allow about 2 minutes 30 seconds.
-
-Use **Next stage** to prepare B, then A again. Always power the Heltec OFF before
-swapping antennas, reconnect, and keep its position, height and orientation the
-same. Results and Samples keep the measurements. An inconclusive result means
-there is not enough consistent evidence; this is not an SWR or antenna-gain meter.
-Stop or Back stops further automatic tests. A restart never resumes a batch.
-
-### Clearer messages and channel bots
-
-Messages now appear in larger-text bubbles: received messages on the left and
-yours on the right. Time and outgoing send status sit at the top right beside
-the sender, leaving more room for the message. Common emojis have small coloured symbols. Hold a bubble
-still and release to view details; dragging still scrolls.
-
-For automatic test replies, open **Setup > Bots**, choose a channel, check the
-**Location** label and tap **Bot OFF** to enable it. Do this separately for each
-channel you want. Anyone sending exactly **test**, **TEST**, **Test** or another
-mix of capitals in that channel can trigger a reception report. Replies give
-your location label, received hop count and last-hop signal-to-noise ratio when
-available. No reply is sent for old messages loaded after reconnecting.
-
-The channel's **Reply interval** defaults to 30 seconds and can be changed to
-Off, 5, 10, 15, 30 or 60 seconds. There are no per-sender or hourly limits. It does
-not retry uncertain sends. See **Tools > Connection > Sent** for outcomes. Your draft is kept separate. Turn it
-off on the same channel screen; full screen-device restarts turn all bots off.
-The location labels are remembered. A bot reply confirms this device received
-the trigger, not that every node or person received it.
-
-### Your own bot keywords and replies
-
-Open **Setup > Bots > channel > Commands**. Choose **Custom reply 1** or **2**,
-set its **Keyword**, tap **Edit reply** and write the answer, then turn the
-command **ON**. For example, `meeting` can reply with your agreed meeting place.
-Back on the channel bot screen, turn that channel's bot **ON** too. Keyword,
-reply and command-switch changes stop the channel bot for review. Changing only
-the reply interval leaves an enabled bot running.
-
-The reception-report keyword is editable, while `help` lists enabled commands.
-Keywords match a whole message in any mix of capitals; `meeting please` does not
-match `meeting`. The selected channel reply interval applies to every command.
-Weather is configured separately as described below.
-
-### Internet weather
-
-1. Open **Setup > Wi-Fi**, enter your **2.4 GHz** network name and password, then
-   **Save + connect**. Passwords stay hidden; **123**, then **More**, offers extra
-   symbols. Wait for “Wi-Fi connected”.
-2. Tap **Check weather** for a local Ramsbottom/default-location lookup. This
-   check sends no mesh message.
-3. Open **Setup > Bots > channel > Commands > Weather** and enable weather there.
-   Return to that channel's bot setup and enable the bot too.
-4. Another radio can send `wx Ramsbottom`, `weather Ramsbottom`, or just `wx`
-   for that channel's saved location. The selected channel reply interval applies.
-
-Weather supports UK places, uses Celsius/mph and shows UTC source time. It is
-Open-Meteo model data. Cached replies say **CACHED** with their age; otherwise an
-unavailable message explains why a lookup failed. Weather needs Wi-Fi internet;
-normal mesh messages and offline commands continue without it. **Turn Wi-Fi off**
-keeps credentials; **Forget** removes them. Full CYD restarts turn channel bots off.
-
-Wi-Fi details are retained through app-only updates. A missed connection retries
-in the background. On this CYD, contacts briefly move to local storage during an
-uncached secure weather request, then return automatically. Contact browsing and
-editing pause during that lookup; messaging continues.
-
-For quick antenna tests, open **Setup > Bots > channel** and tap **Reply interval**
-until it says **Off / fast testing**. Send a fresh `test` for each comparison.
-New requests can use the same text; only relayed copies of the same original
-message are ignored. Wait for the previous reply before sending another request.
-An active interval displays its remaining wait in the channel bot setup screen.
-
+## Find your way around
 
 The bottom tabs are **Chats**, **Activity**, **Watch** and **Tools**.
-**Activity** shows the latest 32 packets your Heltec actually heard. Tap All to
-cycle filters, Pause to stop the list moving, and a packet to see its route and
-signal readings. Reception continues while paused; older entries can expire.
-It works without internet and sends nothing.
 
-**Watch** shows your Heltec's saved favourites. Tap **All nodes**, select a saved
-node and tap **Fave**. Heard adverts appear with their age; a saved or heard
-node is not necessarily reachable now. Tap a row to open the existing node tools.
+- **Chats** lists channels and the private Inbox. Numbers indicate unread messages.
+- **Activity** shows the latest 32 packets heard by your Heltec in this Bluetooth
+  session. Filter or pause the list and tap a packet for signal/route details.
+  This screen listens passively and sends nothing.
+- **Watch** lists saved favourites. **All nodes > node > Fave** changes favourites
+  on the Heltec. A saved name or a heard advert does not prove a working link.
+- **Tools** opens Connection, Coverage, Contacts, Channels, Bots and Setup.
 
-On a new outgoing channel message's details, **RF** shows any matching repeats:
-copy count, delay, short relay IDs and signal readings. The latest 16 reports
-survive restarts. Copies are counted only while that send is still being tracked.
-A repeated copy does not confirm that a particular person received it.
+## Read, write and reply
 
+Open a channel and tap **Write**. **ABC** changes case, **123** selects numbers
+and symbols. Messages allow 120 ASCII characters including any quote.
+For a private message, use **Tools > Contacts > person > Message > Write**.
 
-Version 0.24 improves text clarity on the 3.5-inch display. Typing updates the
-text area while leaving the keyboard still; changing ABC/123 redraws the keys.
-Startup shows Starting while checks run, then connects to the saved radio.
+Received and outgoing messages have separate bubbles. Time and outgoing status
+sit beside the sender. Displayed times are UTC. Common accented Latin letters
+appear in the larger message text; small labels use plain-letter equivalents.
+Common emoji have coloured icons or readable labels. Other characters appear as
+`[U+XXXX]`, rather than broken bytes. Original journal bytes are preserved.
 
+Drag down to read older messages and up toward newer ones. **Latest** returns to
+the bottom. New messages follow automatically while you are at the bottom;
+otherwise **New messages** lets you jump down when ready. The timeline retains
+the latest 80 messages across all conversations, rather than 80 per channel.
 
-To edit any bot command, go to **Tools > Bots > channel name > Commands** and
-tap the command's name. **Triggers** edits comma-separated words. **Reply
-settings > Edit reply template** edits the response. **Preview** shows an example
-and sends nothing. The same controls now apply to Test, Ping, Weather and the
-other commands. **Defaults** takes two taps to reset the selected wording.
+To inspect a message, hold still for about 0.7 seconds and release. Dragging
+scrolls; a short tap does nothing. On a channel message's details, **Reply**
+quotes the sender and a short excerpt into the channel. **Remove** removes that
+quote without removing your typed reply. Quoting does not send privately.
 
-A reception reply could say `Seen in {location}, {hops} hops, SNR {snr} dB`.
-Weather replies must include `{weather}` or `{default}` to retain the actual
-report. In the editor, tap **123**, then **More**, for `{` and `}`. Channel place
-sets the common default location for that channel's commands.
+An unsent draft saves after about two seconds without editing. After a restart,
+review it and tap Send yourself. There is one active draft per radio; changing
+recipient clears it. Channel drafts restore only when the channel key matches.
+
+## Understand send results
+
+The bottom notice is temporary; **Tools > Connection > Sent** keeps recent
+outcomes. Message details also show recorded results.
+
+| Result | Meaning |
+| --- | --- |
+| Radio accepted | The Heltec accepted the command. Remote reception is unconfirmed. |
+| Repeat heard / Repeated | A relayed copy was heard. This does not confirm a particular person's reception. |
+| Delivered / Radio ACK | A matching acknowledgement from the recipient radio for a direct message. It is not a read receipt. |
+| No repeat / No ACK / Unconfirmed | No confirmation was heard within the tracking window. Delivery may still have happened. |
+| Rejected | The radio rejected the request. |
+
+For a recent outgoing channel message, hold and release, then choose **RF** to
+see recorded repeat copies, delay, signal and short relay IDs. The latest 16
+reports persist locally. Short route IDs can collide and do not prove identity.
+
+## Contacts and channels
+
+**Tools > Contacts** offers search, type/favourite filters and contact details.
+Use **Load** to refresh from the Heltec. **Watch > All nodes** includes repeaters
+and other node types. Newly heard discoveries need **Edit > Save** before tools
+that require a saved contact. Contact editing supports name/type, public-key
+entry for a new contact, route reset and removal.
+
+**Tools > Channels** edits the Heltec's slots. Select an empty slot to add one.
+A **#channel** derives its key from its exact name, so anyone knowing that name
+can join. A shared-key channel uses the same private key on each device. Save
+writes to the Heltec and verifies the slot. Remove and overwrite confirmations
+require a deliberate second tap. Changing a channel key invalidates its old
+bot binding and draft; enable its bot again only after reviewing the new channel.
+
+## Check radio coverage
+
+**Tools > Connection** separates Bluetooth status, heard traffic and confirmed
+remote replies. **Stats** reads your Heltec's local counters. These readings
+alone do not establish a usable mesh path.
+
+**Discover > Discover nearby > Scan** sends one direct discovery request and
+listens for 30 seconds. A reply confirms a direct two-way link at that moment.
+No replies means unconfirmed; some repeaters do not support or allow discovery.
+It does not check onward coverage.
+
+**Discover > Flood advert > Send flood advert** announces your Heltec's identity
+for other nodes to learn. Repeaters may relay it. It asks for no reply and
+cannot confirm reachability. These actions have a one-minute retry pause.
+
+Select a saved repeater in **Watch > All nodes**, then tap **Tools**:
+
+- **Health report > Refresh** sends one status request. Pages show battery,
+  uptime, queue, signal, traffic/airtime and available error/duplicate counters.
+  Missing fields say not reported. Signal values belong to the repeater.
+- **Neighbours > Load** requests four neighbours heard by that repeater. Prev
+  and Next request other pages. The list is its snapshot of heard adverts,
+  not a list of every reachable radio. Matching eight-byte key prefixes can
+  show saved names; unknown/ambiguous IDs stay labelled.
+- **Trace saved route > Run** sends one trace along the saved outbound route,
+  the selected repeater and the reversed route. Pages show per-link SNR and
+  the final link to your Heltec. Use **Find path**, then reload contacts when
+  prompted, if no current route is saved. One- and two-byte route hashes are
+  supported; three-byte paths are rejected rather than guessed.
+
+Opening reports does not transmit. Refresh/Load/Run does. Firmware support and
+remote permissions vary; a timeout proves neither that the repeater is offline
+nor that the radio sent nothing. Requests are never automatically retried.
+
+## Keep field notes and compare antennas
+
+**Tools > Coverage > New test**: name the place, then **Start test**. After 30
+seconds the notebook saves replies or an inconclusive result. It keeps 12 tests.
+Tap a saved test and a repeater for readings. **Again** prepares another test;
+it does not start until requested.
+
+**Coverage > Antennas > New**: set a place, antenna A/B labels and a target
+repeater. Create the comparison, then **Run stage > Run this stage** with A
+fitted. Each stage sends three requests at least a minute apart; allow about
+2 minutes 30 seconds. Use Next stage for B, then A again. Stop or Back prevents
+further scheduled samples; restarting never resumes a batch automatically.
+
+Power the Heltec off before changing antennas. Keep the same position, height,
+orientation, channel and target. Results show the evidence and its limits.
+This is a radio-link comparison, not an SWR, impedance or absolute gain meter.
+
+## Channel bots
+
+Use **Tools > Bots > channel**. Each channel has its own master checkbox,
+location, reply interval and **Commands** row. In Commands, check the commands
+you want, then check **Enable this channel bot** on its setup page. This choice
+is now saved and restored after a restart. Old queued messages are drained
+before bots begin replying. Your own radio's messages do not trigger its bot.
+
+**First upgrade from 0.25 or earlier:** enable each desired channel bot once.
+Those versions did not save the master choice, so it cannot be recovered.
+Command switches, aliases, replies and locations are retained.
+
+Available commands include Test, Help, two custom replies, Weather, Ping, Pong,
+Status, Battery, Uptime and Version. All are in the same command list. Tap a
+command's name to edit **Triggers**, open **Reply settings**, or use **Preview**.
+Preview uses invented examples and transmits nothing. Defaults takes two taps
+to reset that command's wording.
+
+Triggers are comma-separated words, up to 48 characters total and 16 per word.
+They ignore capital letters and accept an optional leading `!`. Thus
+`test,testing` accepts Test, TESTING and !test. Commands match the whole message;
+weather also accepts a place after its trigger, such as `wx Ramsbottom`.
+A trigger cannot also belong to another command on the same channel.
+
+Replies can contain `{location}`, `{sender}`, `{hops}`, `{snr}`, `{battery}`,
+`{uptime}`, `{version}`, `{commands}` and `{default}`. Weather also supports
+`{weather}` and requires it or `{default}` so the report is retained. Use
+**123 > More** for braces. Templates allow 100 characters; the expanded answer,
+including `[bot] `, must fit 120 bytes. Oversized offline replies are not sent;
+oversized custom weather wording falls back to the complete weather report.
+
+Edits keep the channel's master choice and cancel any queued answer affected by
+that edit. Preview before enabling a command. An interval change applies to all
+commands on that channel: Off, 5, 10, 15, 30 or 60 seconds; default 30. Off is
+useful for antenna testing. Send fresh requests, waiting for each answer; only
+relayed copies of the same original packet are ignored. There is one queued bot
+reply at a time across channels. Failed/uncertain replies are not retried.
+
+Saved bots are bound to both your radio and channel key. Settings read/write
+errors pause bots and show an error. A received bot response confirms reception
+by that bot's radio, not delivery to everyone in the group.
+
+## Wi-Fi and weather
+
+Open **Tools > Setup > Wi-Fi**, enter a 2.4 GHz network and password on the CYD,
+then **Save + connect**. Passwords stay masked. **123 > More** offers additional
+symbols. Credentials survive app-only firmware updates. Turn Wi-Fi off retains
+them; Forget removes them. A missed connection retries in the background.
+
+**Check weather** retrieves the default location's report on screen and sends
+no mesh message. To serve weather over mesh, enable **Weather** in that
+channel's Commands list and enable the channel bot. Another radio can send
+`wx Ramsbottom`, `weather Ramsbottom`, or `wx` for the saved channel location.
+
+Weather supports UK places, Celsius/mph and UTC source times. It is Open-Meteo
+model data. Fresh cache lasts 15 minutes; an older usable cached report up to
+six hours old is explicitly labelled with its age. Without usable data, an
+unavailable reply explains the problem. Other offline commands and messaging
+continue without internet. During an uncached secure request, contacts briefly
+move to local storage to free memory; browsing/editing resumes afterwards.
+
+## Clock, display and power
+
+**Tools > Setup > Clock** sets the Heltec's UTC clock without internet. An
+incorrect radio clock gives incorrect message timestamps. The Heltec may lose
+its clock when unpowered; check it after a long power-off.
+
+Setup also controls brightness, dimming and automatic Bluetooth linking.
+Reception continues while dimmed; the first tap wakes the display without
+pressing a button. Messages hidden while dimmed remain unread.
+
+Use a reliable USB supply and cable. The reported brightness pulsing stopped
+on another power source; avoid that original supply/cable combination. Updates
+do not erase your Wi-Fi, calibration, Bluetooth pairing, message journal or
+other saved settings.

@@ -1,17 +1,17 @@
 #pragma once
-struct BotChannel {uint8_t key[16]={};uint16_t flags=3;char place[25]="Ramsbottom";char test[17]="test,testing",words[2][17]={"info,about",""},replies[2][101]={"Mesh Pilot community node.",""};uint8_t interval=30;};
+struct BotChannel {uint8_t key[16]={};uint16_t flags=3;char place[25]="Ramsbottom";char test[17]="test,testing",words[2][17]={"info,about",""},replies[2][101]={"Mesh Pilot community node.",""};uint8_t interval=30;bool resume=false;};
 BotChannel botChannels[40];bool botEnabled[40]={},botDrained=false,botQueued=false,botSaveFailed=false;
 String botRadio,botReply,botInfo;uint8_t botQueuedChannel=0;uint32_t botDue=0,botExpires=0;
 int botPage=0,botSelected=0,botCommandSelected=0,botCommandPage=0;bot::Limits botLimits;
 bool writeBotSettings(const String& path){
-  FieldWriter w(path,"MPB5",40);for(const auto& c:botChannels){w.put(c.key,16);w.put(reinterpret_cast<const uint8_t*>(c.place),25);uint8_t flags[2]={uint8_t(c.flags),uint8_t(c.flags>>8)};w.put(flags,2);w.put(reinterpret_cast<const uint8_t*>(c.test),17);w.put(reinterpret_cast<const uint8_t*>(c.words),34);w.put(reinterpret_cast<const uint8_t*>(c.replies),202);w.put(&c.interval,1);}return w.finish();
+  FieldWriter w(path,"MPB6",40);for(const auto& c:botChannels){w.put(c.key,16);w.put(reinterpret_cast<const uint8_t*>(c.place),25);uint16_t stored=c.flags|(c.resume?0x8000:0);uint8_t flags[2]={uint8_t(stored),uint8_t(stored>>8)};w.put(flags,2);w.put(reinterpret_cast<const uint8_t*>(c.test),17);w.put(reinterpret_cast<const uint8_t*>(c.words),34);w.put(reinterpret_cast<const uint8_t*>(c.replies),202);w.put(&c.interval,1);}return w.finish();
 }
 bool readBotSettings(const String& path,BotChannel* output,BotChannel* scratch=nullptr){
-  File f=LittleFS.open(path,"r");uint8_t magic[4]={};if(!f||f.read(magic,4)!=4){if(f)f.close();return false;}f.close();bool legacy=!memcmp(magic,"MPB1",4);bool v5=!memcmp(magic,"MPB5",4);bool v4=!memcmp(magic,"MPB4",4);bool latest=v5||v4||!memcmp(magic,"MPB3",4);
-  FieldReader r(path,legacy?"MPB1":v5?"MPB5":v4?"MPB4":latest?"MPB3":"MPB2",40,11892);std::unique_ptr<BotChannel[]> allocated;if(!scratch){allocated.reset(new(std::nothrow) BotChannel[40]);scratch=allocated.get();}if(!scratch||scratch==output)return false;BotChannel* loaded=scratch;for(int i=0;i<40;i++)loaded[i]=BotChannel{};if(r.count!=40)r.ok=false;
+  File f=LittleFS.open(path,"r");uint8_t magic[4]={};if(!f||f.read(magic,4)!=4){if(f)f.close();return false;}f.close();bool legacy=!memcmp(magic,"MPB1",4);bool v6=!memcmp(magic,"MPB6",4);bool v5=v6||!memcmp(magic,"MPB5",4);bool v4=!memcmp(magic,"MPB4",4);bool latest=v5||v4||!memcmp(magic,"MPB3",4);
+  FieldReader r(path,legacy?"MPB1":v6?"MPB6":v5?"MPB5":v4?"MPB4":latest?"MPB3":"MPB2",40,11892);std::unique_ptr<BotChannel[]> allocated;if(!scratch){allocated.reset(new(std::nothrow) BotChannel[40]);scratch=allocated.get();}if(!scratch||scratch==output)return false;BotChannel* loaded=scratch;for(int i=0;i<40;i++)loaded[i]=BotChannel{};if(r.count!=40)r.ok=false;
   auto validText=[](const char* text,int size){if(text[size-1])return false;for(int i=0;i<size-1&&text[i];i++)if(uint8_t(text[i])<32||uint8_t(text[i])>126)return false;return true;};
   for(int row=0;row<40;row++){auto& c=loaded[row];r.get(c.key,16);r.get(reinterpret_cast<uint8_t*>(c.place),25);
-    if(!legacy){uint8_t flags[2]={};r.get(flags,v5?2:1);c.flags=flags[0]|uint16_t(flags[1])<<8;r.get(reinterpret_cast<uint8_t*>(c.test),17);r.get(reinterpret_cast<uint8_t*>(c.words),34);r.get(reinterpret_cast<uint8_t*>(c.replies),202);if(v4||v5)r.get(&c.interval,1);}
+    if(!legacy){uint8_t flags[2]={};r.get(flags,v5?2:1);c.flags=flags[0]|uint16_t(flags[1])<<8;if(v6){c.resume=c.flags&0x8000;c.flags&=0x7fff;}r.get(reinterpret_cast<uint8_t*>(c.test),17);r.get(reinterpret_cast<uint8_t*>(c.words),34);r.get(reinterpret_cast<uint8_t*>(c.replies),202);if(v4||v5)r.get(&c.interval,1);}
     if(!bot::validInterval(c.interval)||!validText(c.place,25)||c.flags>(v5?2047:latest?31:15)||!validText(c.test,17)||!bot::aliases(c.test))return false;
     for(int i=0;i<2;i++){if(!validText(c.words[i],17)||!validText(c.replies[i],101))return false;
       if(c.words[i][0]&&(!bot::aliases(c.words[i])||bot::overlap(c.words[i],c.test)||(i&& bot::overlap(c.words[i],c.words[0]))))r.ok=false;
@@ -22,10 +22,12 @@ bool readBotSettings(const String& path,BotChannel* output,BotChannel* scratch=n
 }
 #include "bot_editor.h"
 void resetBotLink(){cancelBotWeather();botDrained=false;botQueued=false;botReply="";botQueuedTemplate="";botQueuedValues={};}
+void restoreBotEnables(){for(int i=0;i<40;i++)botEnabled[i]=botChannels[i].resume;}
 void loadBot(){
   resetBotLink();if(botRadio==activeAddress)return;
   commandConfigSlot=-1;commandConfigRadio="";botRadio=activeAddress;botLimits=bot::Limits{};memset(botEnabled,0,sizeof(botEnabled));for(auto& c:botChannels)c=BotChannel{};
   botSaveFailed=false;if(LittleFS.exists(fieldPath(".bot"))&&!readBotSettings(fieldPath(".bot"),botChannels))botSaveFailed=true;
+  if(!botSaveFailed)restoreBotEnables();
 }
 bool botChannelValid(int slot){return slot>=0&&slot<maxChannels&&channels[slot].length()&&haveChannelKey[slot]&&!memcmp(botChannels[slot].key,channelKeys[slot],16);}
 bool saveBotSettings(){if(fixtureMode||!client)return true;botSaveFailed=!writeBotSettings(fieldPath(".bot"));if(botSaveFailed){memset(botEnabled,0,sizeof(botEnabled));botInfo="Settings not saved; bots paused.";}return !botSaveFailed;}
@@ -62,7 +64,7 @@ void botIncoming(const Reply& reply){
   else if(kind==6)botReply="[bot] ping";
   else if(kind==7||kind==8){botReply="[bot] Last Heltec battery: ";botReply+=haveBattery?String(batteryMv/1000.0f,2)+" V":"unavailable";if(kind==7)botReply+="; display uptime "+String(uint32_t(esp_timer_get_time()/60000000ULL))+" min. Repeater reach unconfirmed.";}
   else if(kind==9)botReply="[bot] Display uptime: "+String(uint32_t(esp_timer_get_time()/60000000ULL))+" min (since CYD restart).";
-  else if(kind==10)botReply="[bot] Mesh Pilot 0.25.0 / CYD + MeshCore companion.";
+  else if(kind==10)botReply="[bot] Mesh Pilot 0.26.0 / CYD + MeshCore companion.";
   if(!configuredReply(slot,kind,trigger,kind==4?String(""):botReply.substring(6),botReply)){botNotice(slot,botInfo);return;}
   botQueuedChannel=slot;botQueued=true;botDue=millis()+(config.interval==0?250+(esp_random()%501):3000+(esp_random()%5001));botExpires=millis()+(kind==4?45000:30000);
   if(kind==4){botReply="";requestWeather(weatherPlace.empty()?String(config.place):String(weatherPlace.c_str()),true);}
@@ -156,9 +158,14 @@ bool botCommandTouch(int x,int y){
   else if(y>=177&&y<=205){if(x>=12&&x<=104)drawBotCommands();else if(x>=110&&x<=202)previewCommand();else if(x>=208&&x<=308)resetSelectedCommand();}return true;
 }
 void toggleChannelBot(){
-  if(botEnabled[botSelected]){if(botQueued&&botQueuedChannel==botSelected){cancelBotWeather();botQueued=false;}botEnabled[botSelected]=false;botInfo="Off. Already-sent replies cannot be recalled.";}
-  else if(ready&&haveChannelKey[botSelected]&&!storageBlocked){if(!loadCommandConfig(botSelected))return;memcpy(botChannels[botSelected].key,channelKeys[botSelected],16);if(saveBotSettings()){botEnabled[botSelected]=true;resetBotLink();lastPoll=millis()-3000;botInfo="On after old messages finish loading.";}}
-  else botInfo="Connect the radio and check storage first.";
+  auto& c=botChannels[botSelected];bool previous=c.resume;
+  if(botEnabled[botSelected]){
+    if(botQueued&&botQueuedChannel==botSelected){cancelBotWeather();botQueued=false;}botEnabled[botSelected]=false;c.resume=false;
+    if(saveBotSettings())botInfo="Off; saved for restart.";else c.resume=previous;
+  }else if(ready&&haveChannelKey[botSelected]&&!storageBlocked){
+    if(!loadCommandConfig(botSelected))return;memcpy(c.key,channelKeys[botSelected],16);c.resume=true;
+    if(saveBotSettings()){botEnabled[botSelected]=true;resetBotLink();lastPoll=millis()-3000;botInfo="On; saved. Waiting for old messages to drain.";}else c.resume=previous;
+  }else botInfo="Connect the radio and check storage first.";
 }
 bool botTouch(int x,int y){
   if(botEditorTouch(x,y))return true;
@@ -180,7 +187,7 @@ uint32_t botSettingsHash(){uint32_t hash=2166136261u;for(const auto& c:botChanne
   hash=bot::hash(c.key,16,hash);hash=bot::hash(reinterpret_cast<const uint8_t*>(c.place),25,hash);
   uint8_t flags[2]={uint8_t(c.flags),uint8_t(c.flags>>8)};hash=bot::hash(flags,2,hash);
   hash=bot::hash(reinterpret_cast<const uint8_t*>(c.test),17,hash);hash=bot::hash(reinterpret_cast<const uint8_t*>(c.words),34,hash);
-  hash=bot::hash(reinterpret_cast<const uint8_t*>(c.replies),202,hash);hash=bot::hash(&c.interval,1,hash);
+  hash=bot::hash(reinterpret_cast<const uint8_t*>(c.replies),202,hash);hash=bot::hash(&c.interval,1,hash);uint8_t resume=c.resume;hash=bot::hash(&resume,1,hash);
 }return hash;}
 bool botStorageSelfTest(){
   if(!storageReady||weatherBusyForDiagnostics())return false;
@@ -189,13 +196,16 @@ bool botStorageSelfTest(){
   std::unique_ptr<BotChannel[]> scratch(new(std::nothrow) BotChannel[40]);if(!scratch)return false;
   String savedJournal=journalPath;journalPath="/fixture-bot-test.log";const String path="/fixture-bot-test.bin",backup="/fixture-bot-backup.bin";
   if(!writeBotSettings(backup)){journalPath=savedJournal;return false;}
+  bool oldEnabled[40];memcpy(oldEnabled,botEnabled,sizeof(oldEnabled));
   const uint8_t intervals[]={0,5,10,15,30,60};
-  for(int i=0;i<40;i++){auto& c=botChannels[i];c=BotChannel{};strcpy(c.words[0],"meeting");strcpy(c.replies[0],"Meet at the agreed place");c.flags=2039;c.interval=intervals[i%6];memset(c.key,i+1,16);snprintf(c.place,25,"Fixture %d",i);}
+  for(int i=0;i<40;i++){auto& c=botChannels[i];c=BotChannel{};strcpy(c.words[0],"meeting");strcpy(c.replies[0],"Meet at the agreed place");c.flags=2039;c.interval=intervals[i%6];c.resume=(i%3==0);memset(c.key,i+1,16);snprintf(c.place,25,"Fixture %d",i);}
   uint32_t expected=botSettingsHash();
   bool ok=writeBotSettings(path);for(auto& c:botChannels)c=BotChannel{};
-  ok=readBotSettings(path,botChannels,scratch.get())&&ok;ok=ok&&botSettingsHash()==expected;
+  ok=readBotSettings(path,botChannels,scratch.get())&&ok;ok=ok&&botSettingsHash()==expected;restoreBotEnables();for(int i=0;i<40;i++)ok=ok&&botEnabled[i]==bool(i%3==0);memcpy(botEnabled,oldEnabled,sizeof(oldEnabled));
   File f=LittleFS.open(path,"r+");if(f){f.seek(12);f.write(uint8_t(0xff));f.close();}else ok=false;
   ok=ok&&!readBotSettings(path,botChannels,scratch.get())&&botSettingsHash()==expected;
+  FieldWriter v5(path,"MPB5",40);for(const auto& c:botChannels){v5.put(c.key,16);v5.put(reinterpret_cast<const uint8_t*>(c.place),25);uint8_t flags[2]={uint8_t(c.flags),uint8_t(c.flags>>8)};v5.put(flags,2);v5.put(reinterpret_cast<const uint8_t*>(c.test),17);v5.put(reinterpret_cast<const uint8_t*>(c.words),34);v5.put(reinterpret_cast<const uint8_t*>(c.replies),202);v5.put(&c.interval,1);}
+  ok=v5.finish()&&ok;ok=readBotSettings(path,botChannels,scratch.get())&&ok;for(const auto& c:botChannels)ok=ok&&!c.resume&&c.flags==2039&&!strcmp(c.words[0],"meeting");
   FieldWriter v2(path,"MPB2",40);for(const auto& c:botChannels){uint8_t flags=7;v2.put(c.key,16);v2.put(reinterpret_cast<const uint8_t*>(c.place),25);v2.put(&flags,1);const char oldTest[17]="test";v2.put(reinterpret_cast<const uint8_t*>(oldTest),17);v2.put(reinterpret_cast<const uint8_t*>(c.words),34);v2.put(reinterpret_cast<const uint8_t*>(c.replies),202);}
   ok=v2.finish()&&ok;ok=readBotSettings(path,botChannels,scratch.get())&&ok;for(const auto& c:botChannels)ok=ok&&c.flags==7&&c.interval==30&&!strcmp(c.words[0],"meeting");
   FieldWriter v3(path,"MPB3",40);for(auto& c:botChannels){c.flags=23;v3.put(c.key,16);v3.put(reinterpret_cast<const uint8_t*>(c.place),25);uint8_t flags=23;v3.put(&flags,1);const char oldTest[17]="test";v3.put(reinterpret_cast<const uint8_t*>(oldTest),17);v3.put(reinterpret_cast<const uint8_t*>(c.words),34);v3.put(reinterpret_cast<const uint8_t*>(c.replies),202);}

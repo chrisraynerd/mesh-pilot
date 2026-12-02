@@ -12,6 +12,7 @@
 #include <LittleFS.h>
 #include "protocol.h"
 #include "diagnostics.h"
+#include "remote_tools.h"
 #include "text_render.h"
 #include "reply_tools.h"
 #include "touch_tools.h"
@@ -48,7 +49,7 @@ const char* SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 float ax, bx, cx, ay, by, cy;
 bool calibrated = false;
 bool pressed = false;
-enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION, BOT_REPLY, BOT_PREVIEW };
+enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION, BOT_REPLY, BOT_PREVIEW, REPEATER_TOOLS, REPEATER_HEALTH, REPEATER_NEIGHBOURS, REPEATER_TRACE };
 Screen screen = Screen::HOME;
 std::vector<NimBLEAdvertisedDevice> radios;
 int selected = -1;
@@ -309,8 +310,19 @@ uint32_t packetsRx=0,packetsTx=0,rawHeard=0,lastHeardAt=0,statsAt=0,statsBaselin
 bool haveHeard=false,statsBaseline=false;
 int lastRssi=0,lastSnrQ=0,noiseFloor=0,txQueue=-1;
 String radioProfile,networkResult="No remote test yet",networkInfo;
-enum class NetworkAction { NONE, STATS, CONTACTS, STATUS, PATH, DISCOVER, ADVERT };
+enum class NetworkAction { NONE, STATS, CONTACTS, STATUS, PATH, DISCOVER, ADVERT, NEIGHBOURS, TRACE };
 NetworkAction networkAction=NetworkAction::NONE;
+void drawRemoteMenu();
+void refreshRemoteTools();
+void resetRemoteMode();
+void resetRemoteSession();
+bool remoteToolActive();
+void recordRemoteHealth(const Reply& r);
+bool dispatchRemoteTool(NetworkAction action);
+bool handleRemoteToolReply(const Reply& r);
+bool remoteToolsTouch(int x,int y);
+void tickRemoteTools();
+
 discovery::Scan nearby;
 int nearbyPage=0,nearbySelected=-1;
 uint32_t lastDiscoveryAt=0,lastAdvertAt=0,discoveryPaintAt=0;
@@ -376,7 +388,7 @@ void button(int x, int y, int w, const char* label) {
 }
 void home() {
   screen=Screen::HOME;
-  header("Mesh Pilot / 0.25.0");
+  header("Mesh Pilot / 0.26.0");
   lcd.drawString("Screen + touch ready",12,48,2);
   lcd.drawString("Heltec stays on MeshCore firmware.",12,72,2);
   lcd.drawString("Turn on your Heltec, then scan.",12,96,2);
@@ -556,7 +568,7 @@ void connectRadio(bool automatic) {
   contactRevision++;contacts.clear();contactsLoaded=false;nodeSelected=-1;nodePage=0;contactsTruncated=false;contactSearch="";manageAction=ManageAction::NONE;
   fieldScanState=0;haveFieldProof=false;fieldProofTarget="";coverageCapture=false;coverageActiveId=0;
   nearby.active=false;nearby.count=0;discoveryInfo="Tap Scan to check for nearby repeaters.";
-  networkAction=NetworkAction::NONE;remoteWaiting=false;haveProbeTarget=false;networkResult="No remote test yet";
+  networkAction=NetworkAction::NONE;remoteWaiting=false;haveProbeTarget=false;resetRemoteSession();networkResult="No remote test yet";
   haveStats[0]=haveStats[1]=haveStats[2]=false;statsBaseline=false;rawHeard=0;haveHeard=false;replyOverflow.store(false);
   bool connected=false;
   for(int attempt=0;attempt<2;attempt++) {
@@ -645,7 +657,7 @@ void tickClock() {
 #include "antenna_store.h"
 
 String packetText(const uint8_t* p,size_t n) {
-  return String(text_render::ascii(p,n,true).c_str());
+  return String(text_render::screen(p,n,true).c_str());
 }
 void remember(uint8_t ch,bool dm,const String& text,uint32_t timestamp,const uint8_t* peer=nullptr,bool outgoing=false) {
   if(messages.size()>=80) messages.erase(messages.begin());
@@ -707,7 +719,7 @@ void fetchChannel() {
 void smallButton(int x,int y,int w,int h,const char* label) {
   lcd.fillRoundRect(x,y,w,h,4,PANEL);lcd.setTextColor(ACCENT,PANEL);
   String text=label;
-  if(lcd.textWidth(text,2)>w-8){while(text.length()&&lcd.textWidth(text+"...",2)>w-8)text.remove(text.length()-1);text+="...";}
+  if(lcd.textWidth(text,2)>w-8){while(text.length()&&lcd.textWidth(text+"...",2)>w-8){size_t cut=text.length()-1;while(cut&&(uint8_t(text[cut])&0xc0)==0x80)cut--;text.remove(cut);}text+="...";}
   lcd.drawCentreString(text,x+w/2,y+(h-pilot_fonts::height(2))/2,2);
 }
 void paintFooter() {
@@ -779,18 +791,21 @@ bool handleDelivery(const Reply& r) {
 std::vector<int> activeChannels() {
   std::vector<int> a;for(int i=0;i<maxChannels;i++)if(channels[i].length())a.push_back(i);return a;
 }
-void drawChannels() {
-  screen=Screen::CHANNELS;header("Chats");drawPilotStatus();
+void paintChannels(bool force=false) {
+  static String labels[4],inbox;static uint32_t painted=0;
+  force=force||painted!=lcd.clears();painted=lcd.clears();
   auto list=activeChannels();int pages=max(1,int((list.size()+3)/4));channelPage=constrain(channelPage,0,pages-1);
   for(int row=0;row<4;row++) {
-    int item=channelPage*4+row;if(item>=int(list.size()))break;
-    int unread=channelUnread(list[item]);String label=channels[list[item]].substring(0,unread?26:32);if(unread)label+=" ("+String(unread)+")";
-    smallButton(12,42+row*32,296,28,label.c_str());
+    int item=channelPage*4+row;String label;
+    if(item<int(list.size())){int unread=channelUnread(list[item]);label=channels[list[item]].substring(0,unread?26:32);if(unread)label+=" ("+String(unread)+")";}
+    if(force||labels[row]!=label){labels[row]=label;if(label.length())smallButton(12,42+row*32,296,28,label.c_str());else lcd.fillRect(12,42+row*32,296,28,BG);}
   }
-  if(list.empty()) { lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("No configured channels on radio.",12,55,2); }
-  smallButton(12,177,68,27,"Prev");smallButton(84,177,68,27,"Next");
-  smallButton(156,177,68,27,directUnread()?("DM "+String(directUnread())).c_str():"Inbox");smallButton(228,177,80,27,"Contacts");
-  drawNavigation(0);
+  if(list.empty()&&force){lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("No configured channels on radio.",12,55,2);}
+  String dm=directUnread()?"DM "+String(directUnread()):String("Inbox");if(force||dm!=inbox){inbox=dm;smallButton(156,177,68,27,dm.c_str());}
+}
+void drawChannels() {
+  screen=Screen::CHANNELS;header("Chats");drawPilotStatus();paintChannels(true);
+  smallButton(12,177,68,27,"Prev");smallButton(84,177,68,27,"Next");smallButton(228,177,80,27,"Contacts");drawNavigation(0);
 }
 void wrapped(const String& text,int x,int y,int maxLines) {
   // Fixed-width font makes a dependable layout on the small resistive screen.
@@ -889,13 +904,29 @@ void drawCompose() {
   drawnAt=lcd.clears();oldTitle=title;oldQuote=quoted;oldUpper=upperCase;oldSymbols=symbols;paintFooter();
 }
 void refreshMessageScreen() {
-  if(screen==Screen::CHAT)drawChat();else if(screen==Screen::DIRECT_CHAT)drawDirectChat();else if(screen==Screen::CHANNELS)drawChannels();else if(screen==Screen::INBOX)drawInbox();
-  // Incoming traffic must not disturb the keyboard or draft.
+  if(messageScreen())historyBody(screen!=Screen::CHAT);else if(screen==Screen::CHANNELS)paintChannels();
+  // Reception and wake refresh content without clearing the screen or releasing its canvas.
 }
 void pollMessages() {
   if(!ready||pending!=Pending::NONE||storageBlocked||millis()-lastPoll<3000)return;
   lastPoll=millis();uint8_t q=0x0a;
   if(!sendCommand(&q,1,Pending::SYNC))failLink("Message request failed.");
+}
+void refreshIncomingMessages(const Reply& reply){
+  noteTimelineIncoming(reply);
+  protocol::MessageView view;bool relevant=false;
+  if(protocol::message(reply.data,reply.length,view)){
+    if(screen==Screen::CHAT)relevant=!view.direct&&view.channel==currentChannel;
+    else if(screen==Screen::INBOX)relevant=view.direct;
+    else if(screen==Screen::DIRECT_CHAT)relevant=view.direct&&!memcmp(reply.data+(reply.code==16?4:1),directPeer,6);
+  }
+  if(messageScreen()){
+    size_t oldCount=timelineBubbles.size();uint64_t first=oldCount?timelineBubbles.front().id:0,last=oldCount?timelineBubbles.back().id:0;
+    buildTimeline(screen!=Screen::CHAT);bool changed=timelineBubbles.size()!=oldCount;
+    if(!changed&&oldCount)changed=timelineBubbles.front().id!=first||timelineBubbles.back().id!=last;
+    if(relevant||changed){paintTimeline();chatButtons();}paintFooter();
+  }else if(screen==Screen::CHANNELS)paintChannels();else paintFooter();
+  if(screen==Screen::DIRECT_PICK||screen==Screen::NODES)refreshNetwork();
 }
 void processMessage(const Reply& reply) {
   // The radio dequeues a message on SYNC. Persist each full frame before asking
@@ -904,8 +935,7 @@ void processMessage(const Reply& reply) {
   decodeHistory(reply.data,reply.length);
   statusLine=saved?"New message saved":"Storage error; reception paused";
   if(saved)botIncoming(reply);
-  noteTimelineIncoming(reply);
-  refreshMessageScreen();if(screen==Screen::COMPOSE)paintFooter();if(screen==Screen::DIRECT_PICK||screen==Screen::NODES)refreshNetwork();
+  refreshIncomingMessages(reply);
 }
 void recordOutgoing(bool confirmed) {
   if(pendingSend<0)return;const auto& s=sends[pendingSend];
@@ -941,7 +971,7 @@ const char* contactType(uint8_t type) {
   return type==2?"Repeater":type==3?"Room":type==1?"Person":type==4?"Sensor":"Other";
 }
 void refreshNetwork() {
-  refreshDiscovery();
+  refreshRemoteTools();refreshDiscovery();
   if(screen==Screen::NETWORK)drawNetwork();else if(screen==Screen::RADIO_STATS)drawRadioStats();else if(screen==Screen::NODES)drawNodes();else if(screen==Screen::NODE)drawNode();else if(screen==Screen::DIRECT_PICK)drawDirectPicker();
 }
 void drawNetwork(){screen=Screen::NETWORK;drawDashboard();}
@@ -976,7 +1006,7 @@ void drawNode() {
   char keyText[32];snprintf(keyText,sizeof(keyText),"Key %02X%02X%02X%02X%02X%02X",c.key[0],c.key[1],c.key[2],c.key[3],c.key[4],c.key[5]);lcd.drawString(keyText,12,80,1);
   wrapped(haveProbeTarget&&memcmp(c.key,remoteKey,32)==0?networkResult:String("No test for this contact yet."),12,103,3);
   lcd.drawString(managementInfo.substring(0,48),12,150,1);
-  smallButton(12,177,92,28,c.type==1?"Message":"Status");smallButton(110,177,92,28,"Find path");smallButton(208,177,100,28,"Back");
+  smallButton(12,177,92,28,c.type==1?"Message":c.type==2?"Tools":"Status");smallButton(110,177,92,28,"Find path");smallButton(208,177,100,28,"Back");
   lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("Saved details do not mean the node is online.",12,217,1);
 }
 void upsertContact(const Reply& r,bool live) {
@@ -1006,13 +1036,14 @@ void requestContacts(bool forDirect) {
 }
 void requestProbe(bool path) {
   if(nodeSelected<0||nodeSelected>=int(contacts.size()))return;
-  if(networkBusy()){networkResult="A test is already running. Please wait.";drawNode();return;}
+  if(networkBusy()){networkResult="A test is already running. Please wait.";refreshNetwork();return;}
   if(!path&&contacts[nodeSelected].type!=2&&contacts[nodeSelected].type!=3) {
-    networkResult="Status is for repeaters / room servers. Use Find path for a node.";drawNode();return;
+    networkResult="Status is for repeaters / room servers. Use Find path for a node.";refreshNetwork();return;
   }
+  resetRemoteMode();
   networkAction=path?NetworkAction::PATH:NetworkAction::STATUS;
   memcpy(remoteKey,contacts[nodeSelected].key,32);haveProbeTarget=true;
-  networkResult="Preparing one radio request...";drawNode();
+  networkResult="Preparing one radio request...";refreshNetwork();
 }
 void tickNetwork() {
   if(remoteWaiting&&int32_t(millis()-remoteDeadline)>=0) {
@@ -1021,6 +1052,7 @@ void tickNetwork() {
   if(!ready||!linkActive||pending!=Pending::NONE||networkAction==NetworkAction::NONE)return;
   NetworkAction action=networkAction;networkAction=NetworkAction::NONE;
   if(dispatchDiscovery(action))return;
+  if(dispatchRemoteTool(action))return;
   if(action==NetworkAction::STATS) {
     uint8_t q[]={0x38,statsStep};
     if(!sendCommand(q,2,Pending::STATS)){networkInfo="Could not request stats";refreshNetwork();}
@@ -1059,12 +1091,13 @@ bool handleNetworkReply(const Reply& r) {
     for(auto& c:contacts)if(memcmp(c.key,r.data+1,32)==0){c.seen=true;c.seenAt=millis();break;}
     refreshNetwork();return true;
   }
-  if(remoteWaiting&&diagnostics::sameReply(r.data,r.length,remoteKey,remotePath?0x8d:0x87)) {
+  if(!remoteToolActive()&&remoteWaiting&&diagnostics::sameReply(r.data,r.length,remoteKey,remotePath?0x8d:0x87)) {
     if(remotePath) {
       uint8_t out,in;if(!diagnostics::paths(r.data,r.length,out,in))return true;
       networkResult="REPLY RECEIVED: path confirmed. Out / back hops: "+String(out)+" / "+String(in)+". "+String((millis()-remoteStarted)/1000.0f,1)+"s";
     } else {
       if(r.length<=8)return true;
+      recordRemoteHealth(r);
       networkResult="REPLY RECEIVED from this repeater/server in "+String((millis()-remoteStarted)/1000.0f,1)+"s. Round trip confirmed.";
     }
     noteFieldProof(remotePath?2:1,String(contacts.size()?"Selected node":"Node"));
@@ -1090,7 +1123,7 @@ bool handleNetworkReply(const Reply& r) {
   }
   if(pending==Pending::PROBE&&r.code==6&&r.length>=10) {
     pending=Pending::NONE;
-    if(remoteWaiting){uint32_t timeout=protocol::read32(r.data+6);timeout=constrain(timeout+5000,uint32_t(15000),uint32_t(120000));remoteDeadline=millis()+timeout;
+    if(remoteWaiting){uint32_t timeout=protocol::read32(r.data+6);timeout=constrain(min(timeout,uint32_t(115000))+5000,uint32_t(15000),uint32_t(120000));remoteDeadline=millis()+timeout;
       networkResult=String("Request accepted by radio (")+(r.data[1]?"flood":"saved route")+"). Waiting up to "+String(timeout/1000)+"s for remote reply.";refreshNetwork();}
     return true;
   }
@@ -1105,6 +1138,7 @@ bool handleNetworkReply(const Reply& r) {
 #include "terminal_ui.h"
 #include "draft_ui.h"
 #include "pilot_ui.h"
+#include "remote_ui.h"
 
 void processReplies() {
   if(replyOverflow.exchange(false)) {
@@ -1124,6 +1158,7 @@ void processReplies() {
     if(handleTerminalReply(r))continue;
     if(handleDelivery(r))continue;
     if(handleDiscoveryReply(r))continue;
+    if(handleRemoteToolReply(r))continue;
     if(handleNetworkReply(r))continue;
     if(handleManagementReply(r))continue;
     if(pending==Pending::NONE)continue;
@@ -1209,7 +1244,7 @@ void processReplies() {
 }
 void setup() {
   Serial.begin(115200);delay(300);
-  Serial.printf("Mesh Pilot 0.25.0 / %s\n",PILOT_BOARD);
+  Serial.printf("Mesh Pilot 0.26.0 / %s\n",PILOT_BOARD);
   pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,LOW);
   pinMode(33,OUTPUT);digitalWrite(33,HIGH);
   lcd.init();lcd.setRotation(1);
@@ -1229,7 +1264,7 @@ void setup() {
   fixtureMode=true;
   bool entryCheck=entryDisplaySelfTest(),bandCheck=scrollBandSelfTest();
   Serial.printf("Input repaint fixtures: %s; native chat bands: %s\n",entryCheck?"passed":"FAILED",bandCheck?"passed":"FAILED");
-  bool checksPassed=entryCheck&&bandCheck&&pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&bot_edit::selfTest()&&botUiSelfTest()&&botEditorUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
+  bool checksPassed=entryCheck&&bandCheck&&pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&remote_tools::selfTest()&&remoteUiSelfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&receptionRefreshSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&bot_edit::selfTest()&&botUiSelfTest()&&botEditorUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
   checksPassed=checksPassed&&lcd.clears()==bootClears;
   fixtureMode=false;
   lcd.suspendOutput(false);
@@ -1286,6 +1321,7 @@ void loop() {
   tickField();
   tickAntenna();
   tickNetwork();
+  tickRemoteTools();
   tickInternet();
   tickBot();
   tickPilot();
@@ -1304,6 +1340,7 @@ void loop() {
     else if(antennaTouch(x,y)) { /* Antenna comparison. */ }
     else if(fieldTouch(x,y)) { /* Dashboard, results and coverage. */ }
     else if(discoveryTouch(x,y)) { /* Discover and announce. */ }
+    else if(remoteToolsTouch(x,y)) { /* Repeater health, neighbours and traces. */ }
     else if(managementTouch(x,y)) { /* Management screens handled above. */ }
     else if(screen==Screen::CLOCK) {
       if(x>=12&&x<204&&y>=122&&y<234&&(x-12)%64<58&&(y-122)%28<25) {

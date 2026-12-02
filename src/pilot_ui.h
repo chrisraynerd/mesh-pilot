@@ -213,3 +213,18 @@ bool entryDisplaySelfTest(){
   screen=savedScreen;draft=savedDraft;editText=savedEdit;composingDirect=savedDirect;upperCase=savedUpper;symbols=savedSymbols;textPurpose=savedPurpose;credentialSymbols=savedCredentials;textLimit=savedLimit;
   return ok;
 }
+
+bool receptionRefreshSelfTest(){
+  if(!fixtureMode||client)return false;
+  Screen original=screen;uint8_t oldChannel=currentChannel,oldMax=maxChannels;String old0=channels[0],old1=channels[1];
+  messages.clear();incomingSequence=0;maxChannels=2;channels[0]="Fixture";channels[1]="Other";currentChannel=0;resetChatView=true;
+  remember(0,false,"Alice: first",100);drawChat();uint32_t clears=lcd.clearRequests();
+  remember(0,false,"Alice: second",101);refreshMessageScreen();bool ok=lcd.clearRequests()==clears&&timelineBubbles.size()==2;
+  Reply other{};other.code=8;other.length=9;other.data[0]=8;other.data[1]=1;other.data[8]='x';
+  for(int i=0;i<82;i++){remember(1,false,"Other: unrelated",102+i);refreshIncomingMessages(other);}
+  ok=ok&&lcd.clearRequests()==clears&&timelineBubbles.empty();
+  drawChannels();clears=lcd.clearRequests();remember(1,false,"Other: unread",200);refreshIncomingMessages(other);ok=ok&&lcd.clearRequests()==clears;
+  drawSettings();clears=lcd.clearRequests();paintSettingsReadings();ok=ok&&lcd.clearRequests()==clears;
+  messages.clear();incomingSequence=0;timelineBubbles.clear();timelineKey="";releaseChatCanvas();resetChatView=true;
+  currentChannel=oldChannel;maxChannels=oldMax;channels[0]=old0;channels[1]=old1;screen=original;return ok;
+}

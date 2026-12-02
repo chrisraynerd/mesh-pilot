@@ -73,7 +73,7 @@ public:
   }
   int16_t textWidth(const String& value,uint8_t font=0){return pilot_fonts::logicalWidth(pilot_fonts::nativeWidth(*this,value,font?font:textfont));}
   int16_t drawString(const String& value,int32_t x,int32_t y,uint8_t font=0){
-    if(!font)font=textfont;int width=pilot_fonts::nativeWidth(*this,value,font),height=font==2?24:16;
+    if(!font)font=textfont;int width=pilot_fonts::nativeWidth(*this,value,font),height=font==2?28:16;
     if(outputSuspended||width<=0)return pilot_fonts::logicalWidth(width);
     int px=display_tools::x(x),py=display_tools::y(y);uint8_t datum=textdatum;
     if(datum%3==1)px-=width/2;else if(datum%3==2)px-=width;if(datum>=6)py-=height;else if(datum>=3)py-=height/2;
@@ -94,7 +94,13 @@ public:
   void drawRect(int32_t x,int32_t y,int32_t w,int32_t h,uint32_t colour){if(!outputSuspended)TFT_eSPI::drawRect(x,y,w,h,colour);}
   void fillRoundRect(int32_t x,int32_t y,int32_t w,int32_t h,int32_t r,uint32_t colour){if(!outputSuspended)TFT_eSPI::fillRoundRect(x,y,w,h,r,colour);}
   void drawLine(int32_t a,int32_t b,int32_t c,int32_t d,uint32_t colour){if(!outputSuspended)TFT_eSPI::drawLine(a,b,c,d,colour);}
-  int16_t drawString(const String& v,int32_t x,int32_t y,uint8_t f=0){return outputSuspended?TFT_eSPI::textWidth(v,f?f:textfont):TFT_eSPI::drawString(v,x,y,f?f:textfont);}
-  int16_t drawCentreString(const String& v,int32_t x,int32_t y,uint8_t f){return outputSuspended?TFT_eSPI::textWidth(v,f):TFT_eSPI::drawCentreString(v,x,y,f);}
+  int16_t textWidth(const String& v,uint8_t f=0){return pilot_fonts::nativeWidth(*this,v,f?f:textfont);}
+  int16_t drawString(const String& v,int32_t x,int32_t y,uint8_t f=0){
+    if(!f)f=textfont;int w=textWidth(v,f),h=pilot_fonts::height(f);if(outputSuspended||w<=0)return w;
+    uint8_t datum=textdatum;if(datum%3==1)x-=w/2;else if(datum%3==2)x-=w;if(datum>=6)y-=h;else if(datum>=3)y-=h/2;
+    TFT_eSprite tile(this);tile.setColorDepth(16);int band=4;while(band>=1&&!tile.createSprite(min(320,max(w,int(getTextPadding()))),band))band/=2;
+    if(!band)return w;for(int top=0;top<h;top+=band){tile.fillSprite(textbgcolor);pilot_fonts::draw(tile,v,0,-top,f,textcolor,textbgcolor);tile.pushSprite(x,y+top);}tile.deleteSprite();return w;
+  }
+  int16_t drawCentreString(const String& v,int32_t x,int32_t y,uint8_t f){uint8_t saved=textdatum;setTextDatum(TC_DATUM);int16_t w=drawString(v,x,y,f);setTextDatum(saved);return w;}
 #endif
 };

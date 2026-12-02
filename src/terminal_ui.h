@@ -89,12 +89,15 @@ void reconnectReady() {
   else drawChannels();
   resumeAfterReconnect=false;Serial.println("Terminal ready; radio session restored; no automatic resend");
 }
+void paintSettingsReadings(bool force=false){
+  static String old[3];String rows[3];
+  rows[0]=!batterySupported?"Battery reading unsupported":!haveBattery?"Reading Heltec battery...":batteryMv?"Heltec battery: "+String(batteryMv/1000.0f,2)+" V":"Heltec battery: unavailable on this board";
+  rows[1]=radioStorageTotal?"Heltec storage: "+String(radioStorageUsed)+" / "+String(radioStorageTotal)+" KB":"Heltec storage: not reported";
+  rows[2]=storageReady?"Screen storage: "+String(LittleFS.usedBytes()/1024)+" / "+String(LittleFS.totalBytes()/1024)+" KB":"Screen storage unavailable";
+  for(int i=0;i<3;i++)if(force||old[i]!=rows[i]){old[i]=rows[i];lcd.fillRect(12,42+i*20,296,18,BG);lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(rows[i],12,44+i*20,1);}
+}
 void drawSettings() {
-  screen=Screen::SETTINGS;header("Mesh Pilot / setup");smallButton(164,4,68,26,"Wi-Fi");smallButton(238,4,70,26,"Bots");lcd.setTextColor(TFT_WHITE,BG);
-  String reading=!batterySupported?"Battery reading unsupported":!haveBattery?"Reading Heltec battery...":batteryMv?"Heltec battery: "+String(batteryMv/1000.0f,2)+" V":"Heltec battery: unavailable on this board";
-  lcd.drawString(reading,12,44,1);
-  lcd.drawString(radioStorageTotal?"Heltec storage: "+String(radioStorageUsed)+" / "+String(radioStorageTotal)+" KB":"Heltec storage: not reported",12,64,1);
-  lcd.drawString(storageReady?"Screen storage: "+String(LittleFS.usedBytes()/1024)+" / "+String(LittleFS.totalBytes()/1024)+" KB":"Screen storage unavailable",12,84,1);
+  screen=Screen::SETTINGS;header("Mesh Pilot / setup");smallButton(164,4,68,26,"Wi-Fi");smallButton(238,4,70,26,"Bots");paintSettingsReadings(true);lcd.setTextColor(TFT_WHITE,BG);
   lcd.drawString("Screen brightness",12,105,1);
   smallButton(12,120,64,29,"-");smallButton(244,120,64,29,"+");lcd.setTextColor(TFT_WHITE,BG);lcd.drawCentreString((String((unsigned(brightness)*100+127)/255)+"%").c_str(),160,126,2);
   smallButton(12,157,142,29,autoDim?"Dim after 1 min":"Dimming off");smallButton(160,157,148,29,autoConnectEnabled?"Auto link on":"Auto link off");
@@ -123,7 +126,7 @@ bool handleTerminalReply(const Reply& reply) {
   if(!terminal_tools::battery(reply.data,reply.length,mv,used,total))return true;
   pending=Pending::NONE;haveBattery=true;batteryMv=mv;radioStorageUsed=used;radioStorageTotal=total;batteryAt=millis();
   Serial.printf("Heltec battery: %u mV; storage: %lu/%lu KB\n",batteryMv,static_cast<unsigned long>(used),static_cast<unsigned long>(total));
-  if(screen==Screen::SETTINGS)drawSettings();else paintFooter();return true;
+  if(screen==Screen::SETTINGS)paintSettingsReadings();else paintFooter();return true;
 }
 void tickTerminal() {
   if(reconnectScheduled&&!linkActive&&pending==Pending::NONE) {

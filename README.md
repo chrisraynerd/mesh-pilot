@@ -2,7 +2,10 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.25.0**.
+Current development version: **0.26.0**.
+
+For current menus, bot persistence and repeater tools, use [the user guide](QUICK-START.md).
+The versioned sections below are a historical development record.
 
 See [quoted channel replies](#quoted-channel-replies-021) and
 [current bot controls and commands](#checkbox-bots-and-command-aliases-020).
@@ -45,8 +48,9 @@ sender, time and send-status labels. Conversations scroll
 continuously instead of being split into pages. Drag the text downward to reveal
 older messages and upward to return toward newer ones. **Latest** jumps to the
 bottom; **Write** and **Back** remain fixed underneath. Received UTF-8 is decoded before rendering;
-common emoji become small coloured icons in bubbles (readable labels elsewhere), accents are
-transliterated and unsupported characters receive [U+XXXX] labels. Raw journal
+common emoji become small coloured icons or readable labels. Common Latin-1 accents
+are rendered in message bodies; small labels use plain letters. Unsupported
+characters receive [U+XXXX] labels. Raw journal
 bytes remain unchanged. Names in channel messages are sender-supplied text.
 
 ## Stylus scrolling (0.12)
@@ -1248,3 +1252,54 @@ existing MPB1-MPB5 migration checks. The user confirmed that editing and preview
 work. Commands has also moved from the header to a full-width row in the channel
 bot options, alongside Location, Enable and Reply interval; its navigation is
 covered by a startup fixture. No automated RF test messages were transmitted.
+
+
+## Persistent channel bots and repeater tools (0.26)
+
+Channel master enables now persist per radio and slot, bound to the channel key.
+MPB6 retains MPB5's bounded file size and uses a previously unused flags bit for
+saved intent. MPB1-MPB5 readers remain supported; these versions never recorded
+master enables, so users must enable desired channels once after upgrading.
+Startup drains stored incoming messages before enabling automatic responses.
+Read/write failures pause bots. BOTTEST covers all 40 saved master states,
+legacy migration, corruption rejection and restoration of the original file.
+
+Incoming messages update native-resolution conversation strips and changed
+channel rows without clearing the frame. Even arrivals in other conversations
+rebuild message indices because the global 80-record limit can evict an entry.
+Automatic battery readings update only Setup's three information rows. Boot
+fixtures check these paths, unrelated-message eviction and full-clear counts.
+These drawing changes are separate from the USB power-related pulsing report.
+
+A saved repeater now offers Tools: Health report, Neighbours and Trace saved
+route. Health decodes the 24-byte base status and optional counters through the
+56-byte current report, preserving not-reported fields. Neighbours requests four
+entries at a time with eight-byte key prefixes, age and quarter-dB SNR. Trace
+visits the saved outbound relay hashes, target, then reverse relays; the Heltec
+hears the final broadcast without an extra self hash. Only one-/two-byte routes
+are supported. Tags, trace nonce, expected path and exact lengths are validated.
+The existing status/path handler cannot complete an unrelated advanced request.
+Radio-estimated timeouts are capped without integer overflow. No retries,
+polling, remote logins or admin changes are automatic. Reports can be unavailable
+on older firmware or because of permissions; live RF requires a reachable node.
+
+Protocol references: [MeshCore companion firmware](https://github.com/meshcore-dev/MeshCore/blob/main/examples/companion_radio/MyMesh.cpp),
+[repeater firmware](https://github.com/meshcore-dev/MeshCore/blob/main/examples/simple_repeater/MyMesh.cpp),
+and [MeshCore Python trace commands](https://github.com/meshcore-dev/meshcore_py/blob/main/src/meshcore/commands/messaging.py).
+The implementation is original Mesh Pilot code.
+
+Common Latin-1 accented message letters use existing native ASCII glyphs with
+small drawn diacritics. Layout measures and wraps complete UTF-8 characters,
+separately from internal icon markers. More common emoji have semantic icons or
+labels; arbitrary languages and every Unicode emoji are not bundled. Raw journal
+bytes are unchanged. Band-reference fixtures include accents mixed with icons
+and quotations. This keeps the renderer bounded on ESP32 boards without PSRAM.
+
+The current user guide replaces accumulated, contradictory bot setup directions
+with the actual menus, saved state, command editor, weather and offline behavior.
+
+Validation: both board builds pass locally. The ESP32-035 was updated at the
+application offset only; startup fixtures passed and its saved BLE bond and
+Wi-Fi reconnected. Invented BOTTEST and BOTEDITTEST storage fixtures passed;
+no RF diagnostic requests were sent automatically. Live repeater reports and
+physical bot power-cycle confirmation remain user checks.

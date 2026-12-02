@@ -1,6 +1,6 @@
 # Mesh Pilot user guide
 
-Current for **0.26.1**. Mesh Pilot uses the display for reading, typing and tools;
+Current for **0.27.0**. Mesh Pilot uses the display for reading, typing and tools;
 your Heltec provides the MeshCore radio. Internet is optional. Messaging,
 contacts, channels, discovery, coverage tests and offline bots work without it.
 Weather needs internet or an explicitly labelled cached report.
@@ -214,3 +214,52 @@ Use a reliable USB supply and cable. The reported brightness pulsing stopped
 on another power source; avoid that original supply/cable combination. Updates
 do not erase your Wi-Fi, calibration, Bluetooth pairing, message journal or
 other saved settings.
+
+
+## More tools: alerts, quick texts and saved history
+
+**Tools > More** opens the second tools page. **Main** returns to the original
+six tools.
+
+**Alerts > channel** enables a persistent notice for any new incoming message
+on that channel. Alerts start off. Enabling begins with future arrivals, and
+binds the setting to the current radio and channel key. Old messages already in
+the journal do not suddenly become alerts. Messages queued on the Heltec while
+the CYD was disconnected can trigger alerts when received.
+
+A pending alert wakes the display and keeps it awake. A slow red border draws
+attention without pulsing backlight brightness. The notice shows the channel,
+count and latest message. **View** opens the conversation; **Later** dismisses
+the popup but leaves it pending. **Seen** acknowledges that channel's pending
+notice locally. It sends no radio reply and is separate from normal chat unread
+counts. Typing, PIN entry, settings edits and active tests are not interrupted;
+the popup waits while a border can still indicate attention. Pending notices
+recover from the saved journal after a restart, including messages older than
+the latest 80 held in the chat. A changed channel key needs alerts enabled again.
+The device must be powered and connected to receive; alerts cannot guarantee
+emergency delivery. Keeping the screen awake uses more power.
+
+**Quick texts** has eight editable saved phrases per radio. Open **Write > Quick**
+to add one to the current channel or direct-message draft. Existing text and
+quotes are retained if the combined message fits 120 characters; otherwise it
+asks you to shorten the draft. You must still tap Send. Tools > More > Quick
+texts edits the phrases without choosing a recipient or transmitting.
+
+**History** searches the current radio's saved journal, beyond the latest 80
+messages in the chat. **Search** accepts a word or sender text; blank finds all.
+Matching ignores capital letters and uses plain-letter equivalents for accents.
+The filter cycles All, Channels, DMs and This ch (the last selected channel).
+The screen shows the latest 24 matches. Refine the query if there are more.
+Search runs in small steps, so reception continues. Selecting a result during a
+search stops it early; Search > Done starts a full new search.
+
+A saved message opens with larger text and Prev/Next for long bodies. **Reply**
+quotes a channel message into a draft. **Chat** on a private result needs one
+unique matching saved contact. Other drafts are protected. Messages from before
+a saved channel-replacement boundary are excluded so they cannot be mistaken
+for the new channel. Saved history remains limited by available local storage;
+this update does not export, erase or automatically prune it.
+
+**Help** contains seven short pages covering reading/typing, delivery evidence,
+connection checks, coverage tools, alerts, bots, and power/storage. All work
+without internet.

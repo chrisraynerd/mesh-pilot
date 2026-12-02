@@ -24,3 +24,6 @@ secrets*
 *.bot
 *.botcmd*
 *.rf
+
+*.quick
+*.alert

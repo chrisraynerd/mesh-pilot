@@ -96,10 +96,10 @@ void drawWatch(){
   screen=Screen::WATCH;header("Watch");smallButton(224,4,84,26,"All nodes");smallButton(12,177,68,27,"Prev");smallButton(84,177,68,27,"Next");paintWatch(true);drawNavigation(2);
 }
 void drawTools(){
-  screen=Screen::TOOLS;header("Tools");drawPilotStatus();
-  const char* names[]={"Connection","Coverage","Contacts","Channels","Bots","Setup"};
-  const char* hints[]={"Discover / stats / sent","Places / antenna tests","People / node details","Create / edit channels","Per-channel commands","Wi-Fi / clock / screen"};
-  for(int i=0;i<6;i++){int x=12+(i%2)*152,y=42+(i/2)*54;lcd.fillRoundRect(x,y,144,48,5,PANEL);lcd.setTextColor(ACCENT,PANEL);lcd.drawCentreString(names[i],x+72,y+5,2);lcd.setTextColor(TFT_WHITE,PANEL);lcd.drawCentreString(hints[i],x+72,y+30,1);}
+  screen=Screen::TOOLS;header(toolsPage?"More tools":"Tools");smallButton(238,4,70,26,toolsPage?"Main":"More");
+  const char* names[]={"Connection","Coverage","Contacts","Channels","Bots","Setup","Alerts","Quick texts","History","Help"};
+  const char* hints[]={"Discover / stats / sent","Places / antenna tests","People / node details","Create / edit channels","Per-channel commands","Wi-Fi / clock / screen","Per-channel notices","Saved draft phrases","Search saved messages","Offline user guide"};
+  for(int i=0;i<(toolsPage?4:6);i++){int item=toolsPage*6+i;int x=12+(i%2)*152,y=42+(i/2)*54;lcd.fillRoundRect(x,y,144,48,5,PANEL);lcd.setTextColor(ACCENT,PANEL);lcd.drawCentreString(names[item],x+72,y+5,2);lcd.setTextColor(TFT_WHITE,PANEL);lcd.drawCentreString(hints[item],x+72,y+30,1);}
   drawNavigation(3);
 }
 activity::Evidence* findReception(uint32_t timestamp){for(uint8_t i=0;i<receptionCount;i++)if(reception[i].timestamp==timestamp)return &reception[i];return nullptr;}
@@ -149,13 +149,13 @@ void tickPilot(){
   if(screen==Screen::ACTIVITY&&activityLive&&activityPage==0)paintActivity();
   else if(screen==Screen::WATCH)paintWatch();
   else if(screen==Screen::RECEPTION){auto* e=findReception(inspectedTimestamp);if(e&&e->copies!=receptionPaintCopies)drawReception();}
-  else if(screen==Screen::TOOLS||screen==Screen::CHANNELS){String old=pilotStatusPaint;String value=String(ready&&linkActive?"Heltec linked":"Heltec offline")+" | Wi-Fi "+(WiFi.status()==WL_CONNECTED?"on":"off");if(value!=old)drawPilotStatus();}
+  else if(screen==Screen::CHANNELS){String old=pilotStatusPaint;String value=String(ready&&linkActive?"Heltec linked":"Heltec offline")+" | Wi-Fi "+(WiFi.status()==WL_CONNECTED?"on":"off");if(value!=old)drawPilotStatus();}
 }
 bool pilotTouch(int x,int y){
   bool main=screen==Screen::CHANNELS||screen==Screen::ACTIVITY||screen==Screen::WATCH||screen==Screen::TOOLS;
   if(main&&y>=210&&y<240){switch(constrain(x/80,0,3)){case 0:drawChannels();break;case 1:drawActivity();break;case 2:drawWatch();break;case 3:drawTools();break;}return true;}
-  if(screen==Screen::TOOLS){if(x>=12&&x<308&&y>=42&&y<204&&(x-12)%152<144&&(y-42)%54<48){int item=((y-42)/54)*2+(x-12)/152;
-    switch(item){case 0:drawNetwork();break;case 1:drawCoverage();break;case 2:drawDirectPicker();if(!contactsLoaded)requestContacts(true);break;case 3:drawChannelSlots();break;case 4:drawBotChannels();break;case 5:drawSettings();batteryWanted=true;break;}}return true;}
+  if(screen==Screen::TOOLS){if(x>=238&&x<=308&&y>=4&&y<=30){toolsPage=1-toolsPage;drawTools();return true;}if(x>=12&&x<308&&y>=42&&y<204&&(x-12)%152<144&&(y-42)%54<48){int item=toolsPage*6+((y-42)/54)*2+(x-12)/152;
+    switch(item){case 0:drawNetwork();break;case 1:drawCoverage();break;case 2:drawDirectPicker();if(!contactsLoaded)requestContacts(true);break;case 3:drawChannelSlots();break;case 4:drawBotChannels();break;case 5:drawSettings();batteryWanted=true;break;case 6:drawAlertChannels();break;case 7:drawQuickTexts();break;case 8:startArchive();break;case 9:drawHelp();break;}}return true;}
   if(screen==Screen::ACTIVITY){
     if(y>=4&&y<=30){if(x>=152&&x<=228){activityFilter=(activityFilter+1)%4;activityPage=0;drawActivity();}else if(x>=234&&x<=308){activityLive=!activityLive;if(activityLive)activityPage=0;drawActivity();}}
     else if(y>=42&&y<170&&x>=12&&x<=308&&(y-42)%32<28){uint32_t id=activityRows[(y-42)/32];for(size_t i=0;i<activityLog.size;i++){auto* f=activityLog.newest(i);if(f->id==id){activityDetail=*f;activityLive=false;drawActivityDetail();break;}}}

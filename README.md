@@ -2,7 +2,7 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.26.1**.
+Current development version: **0.27.0**.
 
 For current menus, bot persistence and repeater tools, use [the user guide](QUICK-START.md).
 The versioned sections below are a historical development record.
@@ -1326,3 +1326,39 @@ need a font and use [character] as a bounded fallback.
 Checks cover a decorated sender whose replacement text would exceed 64 bytes,
 emoji hiding/labels, keycaps, settings toggles, and strip rendering of the new
 symbols. No message or RF request is sent by these fixtures.
+
+
+## Offline tools and channel alerts (0.27)
+
+Tools has a second page with Alerts, Quick texts, History and Help. Alerts are
+per-radio/per-channel-key and initially disabled. A saved 25-byte record per
+slot stores enable, arming sequence and acknowledgement watermark. Pending
+counts/latest offsets reconstruct by replaying the append-only journal. Thus a
+notice survives restart and eviction from the 80-message RAM timeline without
+keeping a second message database. Explicit Seen persists atomically; save
+failures keep the notice pending. Channel replacement boundaries clear old
+pending state, and a key mismatch prevents old settings applying to a new group.
+
+A slow border highlights pending alerts; it does not pulse PWM/backlight.
+Popups defer during editing, pairing and active test screens, require idle touch
+and ignore immediate taps after appearing. Later leaves the notice pending;
+View protects other drafts. Seen is a local alert acknowledgement, separate from
+message read markers and RF delivery. Pending alerts keep the screen awake.
+
+Eight editable 120-character quick texts are stored per radio in MPQ1 files.
+Use appends to the current draft within its existing 120-byte limit and never
+sends. Existing text and quotes survive failed insertion. History scans a
+snapshot of the existing journal eight records per loop, keeping only 24 bounded
+hits. Case-insensitive text/sender search and channel/DM filters work offline.
+Replacement boundaries discard obsolete channel hits; opening a saved message
+revalidates its boundary and parses the original frame without mutating the
+live timeline. Long messages have readable paged text. Replies retain the
+existing destination/draft checks. Seven embedded help pages need no network.
+
+Portable rule fixtures cover append bounds, saved frame decoding, alert arming,
+deduplication and acknowledgement. Startup fixtures check quick text/draft
+preservation, help screens and local-only alert controls. EXTRATEST uses isolated
+invented files to test maximum-size phrases, alert settings, corruption, searches
+past 80 retained messages, channel boundaries, filters and truncated journals.
+No RF dispatcher is invoked by the fixtures. Physical controls and live alert
+arrival behavior still need user review.

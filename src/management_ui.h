@@ -93,6 +93,7 @@ void beginTextEdit(int purpose) {
   upperCase=false;symbols=false;drawTextEditor();
 }
 void returnEditor() {
+  if(editorReturn==Screen::QUICK_DETAIL||editorReturn==Screen::ARCHIVE){returnExtraEditor();return;}
   if(editorReturn==Screen::WIFI_SETUP){if(textPurpose==13)editText="";drawWifi();}
   else if(editorReturn==Screen::BOT_REPLY)drawBotReplySettings();
   else if(editorReturn==Screen::BOT_COMMAND_EDIT)drawBotCommandEdit();
@@ -228,7 +229,7 @@ bool handleManagementReply(const Reply& r) {
     if(!management::sameChannel(r.data,r.length,managementFrame)){managementResult(false,"Channel read-back differs; reload before retry");return true;}
     bool changed=haveChannelKey[editSlot]&&memcmp(channelKeys[editSlot],r.data+34,16);
     if(changed) {
-      uint8_t boundary[]={0xf4,uint8_t(editSlot)};savePacket(boundary,2);
+      uint8_t boundary[]={0xf4,uint8_t(editSlot)};savePacket(boundary,2);journalBoundary[editSlot]=journalRecordOffset;alertBoundary(editSlot);
       messages.erase(std::remove_if(messages.begin(),messages.end(),[](const ChatMessage& m){return !m.direct&&m.channel==editSlot;}),messages.end());
       for(auto& watch:sends)if(watch.active&&!watch.direct)watch.active=false;
       if(!composingDirect&&currentChannel==editSlot)draft="";
@@ -258,7 +259,8 @@ bool managementTouch(int x,int y) {
     } else if(y>=214&&y<=237) {
       if(x>=12&&x<=80)returnEditor();
       else if(x>=228&&x<=308) {
-        if(textPurpose==0){contactSearch=editText;contactSearch.trim();nodePage=directPage=0;}
+        if(textPurpose==14||textPurpose==15){if(!saveExtraText())return true;}
+        else if(textPurpose==0){contactSearch=editText;contactSearch.trim();nodePage=directPage=0;}
         else if(textPurpose==1)editChannelName=editText;
         else if(textPurpose==2)editChannelKey=editText;
         else if(textPurpose==3)editContactName=editText;

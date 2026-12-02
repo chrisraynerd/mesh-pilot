@@ -1,6 +1,6 @@
 # Mesh Pilot user guide
 
-Current for **0.26.0**. Mesh Pilot uses the display for reading, typing and tools;
+Current for **0.26.1**. Mesh Pilot uses the display for reading, typing and tools;
 your Heltec provides the MeshCore radio. Internet is optional. Messaging,
 contacts, channels, discovery, coverage tests and offline bots work without it.
 Weather needs internet or an explicitly labelled cached report.
@@ -37,8 +37,10 @@ For a private message, use **Tools > Contacts > person > Message > Write**.
 Received and outgoing messages have separate bubbles. Time and outgoing status
 sit beside the sender. Displayed times are UTC. Common accented Latin letters
 appear in the larger message text; small labels use plain-letter equivalents.
-Common emoji have coloured icons or readable labels. Other characters appear as
-`[U+XXXX]`, rather than broken bytes. Original journal bytes are preserved.
+Common emoji have coloured symbols. Unsupported emojis are hidden by default;
+**Tools > Setup > Text > Hide unsupported emoji** can be unticked to show readable
+labels instead. Emoji decorations are omitted from the small sender-name line.
+Unsupported non-emoji letters use `[character]`. Original journal bytes are preserved.
 
 Drag down to read older messages and up toward newer ones. **Latest** returns to
 the bottom. New messages follow automatically while you are at the bottom;

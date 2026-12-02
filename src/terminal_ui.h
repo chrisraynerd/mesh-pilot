@@ -97,16 +97,27 @@ void paintSettingsReadings(bool force=false){
   for(int i=0;i<3;i++)if(force||old[i]!=rows[i]){old[i]=rows[i];lcd.fillRect(12,42+i*20,296,18,BG);lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(rows[i],12,44+i*20,1);}
 }
 void drawSettings() {
-  screen=Screen::SETTINGS;header("Mesh Pilot / setup");smallButton(164,4,68,26,"Wi-Fi");smallButton(238,4,70,26,"Bots");paintSettingsReadings(true);lcd.setTextColor(TFT_WHITE,BG);
+  screen=Screen::SETTINGS;header("Mesh Pilot / setup");smallButton(164,4,68,26,"Wi-Fi");smallButton(238,4,70,26,"Text");paintSettingsReadings(true);lcd.setTextColor(TFT_WHITE,BG);
   lcd.drawString("Screen brightness",12,105,1);
   smallButton(12,120,64,29,"-");smallButton(244,120,64,29,"+");lcd.setTextColor(TFT_WHITE,BG);lcd.drawCentreString((String((unsigned(brightness)*100+127)/255)+"%").c_str(),160,126,2);
   smallButton(12,157,142,29,autoDim?"Dim after 1 min":"Dimming off");smallButton(160,157,148,29,autoConnectEnabled?"Auto link on":"Auto link off");
   smallButton(12,198,92,30,"Back");smallButton(110,198,92,30,"Clock");smallButton(208,198,100,30,"Refresh");
 }
+void drawTextOptions(){
+  screen=Screen::TEXT_OPTIONS;header("Message text");
+  smallButton(12,47,296,38,(String(hideUnsupportedEmoji?"[x] ":"[ ] ")+"Hide unsupported emoji").c_str());
+  wrapped("Supported emojis still appear as symbols. Other emojis are hidden by default. Untick to show readable labels instead.",12,99,5);
+  lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("Emoji decorations are omitted from sender names.",12,157,1);
+  smallButton(12,183,296,30,"Back");
+}
 bool terminalTouch(int x,int y) {
+  if(screen==Screen::TEXT_OPTIONS){
+    if(x>=12&&x<=308&&y>=47&&y<=85){bool next=!hideUnsupportedEmoji;if(fixtureMode||prefs.putBool("hideEmoji",next)){hideUnsupportedEmoji=next;timelineKey="";resetChatView=true;drawTextOptions();}}
+    else if(x>=12&&x<=308&&y>=183&&y<=213)drawSettings();return true;
+  }
   if(screen!=Screen::SETTINGS)return false;
   if(x>=164&&x<=232&&y>=4&&y<=30){drawWifi();return true;}
-  if(x>=238&&x<=308&&y>=4&&y<=30){drawBotChannels();return true;}
+  if(x>=238&&x<=308&&y>=4&&y<=30){drawTextOptions();return true;}
   if(y>=120&&y<=149) {
     if(x>=12&&x<=76)brightness=uint8_t(max(40,int(brightness)-43));
     else if(x>=244&&x<=308)brightness=uint8_t(min(255,int(brightness)+43));else return true;

@@ -49,7 +49,7 @@ const char* SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 float ax, bx, cx, ay, by, cy;
 bool calibrated = false;
 bool pressed = false;
-enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION, BOT_REPLY, BOT_PREVIEW, REPEATER_TOOLS, REPEATER_HEALTH, REPEATER_NEIGHBOURS, REPEATER_TRACE };
+enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION, BOT_REPLY, BOT_PREVIEW, TEXT_OPTIONS, REPEATER_TOOLS, REPEATER_HEALTH, REPEATER_NEIGHBOURS, REPEATER_TRACE };
 Screen screen = Screen::HOME;
 std::vector<NimBLEAdvertisedDevice> radios;
 int selected = -1;
@@ -67,6 +67,7 @@ bool batteryWanted=true,batterySupported=true,haveBattery=false;
 uint16_t batteryMv=0;
 uint32_t batteryAt=0,radioStorageUsed=0,radioStorageTotal=0;
 uint8_t brightness=255;
+bool hideUnsupportedEmoji=true;
 bool autoDim=true,displayDimmed=false;
 uint32_t lastTouchAt=0;
 struct ReadPeer { uint8_t key[6]; uint32_t sequence; };
@@ -372,7 +373,7 @@ class ClientCallbacks : public NimBLEClientCallbacks {
 ClientCallbacks clientCallbacks;
 
 String displayText(const String& input) {
-  return String(text_render::ascii(reinterpret_cast<const uint8_t*>(input.c_str()),input.length()).c_str());
+  return String(text_render::ascii(reinterpret_cast<const uint8_t*>(input.c_str()),input.length(),false,text_render::OMIT).c_str());
 }
 void header(const char* title) {
   if(!messageScreen())releaseChatCanvas();
@@ -388,7 +389,7 @@ void button(int x, int y, int w, const char* label) {
 }
 void home() {
   screen=Screen::HOME;
-  header("Mesh Pilot / 0.26.0");
+  header("Mesh Pilot / 0.26.1");
   lcd.drawString("Screen + touch ready",12,48,2);
   lcd.drawString("Heltec stays on MeshCore firmware.",12,72,2);
   lcd.drawString("Turn on your Heltec, then scan.",12,96,2);
@@ -657,7 +658,10 @@ void tickClock() {
 #include "antenna_store.h"
 
 String packetText(const uint8_t* p,size_t n) {
-  return String(text_render::screen(p,n,true).c_str());
+  return String(text_render::screen(p,n,true,hideUnsupportedEmoji?text_render::ICONS:text_render::LABELS).c_str());
+}
+String packetRawText(const uint8_t* p,size_t n){
+  size_t length=0;while(length<n&&p[length])length++;String text;text.concat(reinterpret_cast<const char*>(p),length);return text;
 }
 void remember(uint8_t ch,bool dm,const String& text,uint32_t timestamp,const uint8_t* peer=nullptr,bool outgoing=false) {
   if(messages.size()>=80) messages.erase(messages.begin());
@@ -670,11 +674,11 @@ void decodeHistory(const uint8_t* p,size_t n) {
   }
   if((n>=6&&(p[0]==0xf0||p[0]==0xf1))||(n>=11&&(p[0]==0xf2||p[0]==0xf3)))lastOutgoingTimestamp=max(lastOutgoingTimestamp,protocol::read32(p+(p[0]>=0xf2?7:2)));
   protocol::MessageView v;
-  if(protocol::message(p,n,v)) remember(v.channel,v.direct,packetText(p+v.textOffset,n-v.textOffset),v.timestamp,v.direct?p+((p[0]==16)?4:1):nullptr);
+  if(protocol::message(p,n,v)) remember(v.channel,v.direct,packetRawText(p+v.textOffset,n-v.textOffset),v.timestamp,v.direct?p+((p[0]==16)?4:1):nullptr);
   else if(n>=6 && (p[0]==0xf0||p[0]==0xf1))
-    remember(p[1],false,String(p[0]==0xf0?"Me: ":"Me (unconfirmed): ")+packetText(p+6,n-6),protocol::read32(p+2),nullptr,true);
+    remember(p[1],false,String(p[0]==0xf0?"Me: ":"Me (unconfirmed): ")+packetRawText(p+6,n-6),protocol::read32(p+2),nullptr,true);
   else if(n>=11&&(p[0]==0xf2||p[0]==0xf3))
-    remember(255,true,String(p[0]==0xf2?"Me: ":"Me (unconfirmed): ")+packetText(p+11,n-11),protocol::read32(p+7),p+1,true);
+    remember(255,true,String(p[0]==0xf2?"Me: ":"Me (unconfirmed): ")+packetRawText(p+11,n-11),protocol::read32(p+7),p+1,true);
 }
 bool savePacket(const uint8_t* p,size_t n) {
   if(!storageReady || storageBlocked || n>256) return false;
@@ -831,6 +835,8 @@ ChatFlow chatFlow(const ChatMessage& m) {
     for(auto& c:contacts)if(memcmp(c.key,m.peer,6)==0){username=displayText(String(c.name));break;}
     if(username=="Unknown"){char id[20];snprintf(id,sizeof(id),"Node %02X%02X%02X",m.peer[0],m.peer[1],m.peer[2]);username=id;}
   } else if(separator>0&&separator<=64){username=body.substring(0,separator);body=body.substring(separator+2);}
+  username=displayText(username);body=packetText(reinterpret_cast<const uint8_t*>(body.c_str()),body.length());
+  if(!username.length())username="Emoji name";
   String prefix=String(stamp)+" "+username+": ";
   return {prefix+body,int(prefix.length())};
 }
@@ -1244,7 +1250,7 @@ void processReplies() {
 }
 void setup() {
   Serial.begin(115200);delay(300);
-  Serial.printf("Mesh Pilot 0.26.0 / %s\n",PILOT_BOARD);
+  Serial.printf("Mesh Pilot 0.26.1 / %s\n",PILOT_BOARD);
   pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,LOW);
   pinMode(33,OUTPUT);digitalWrite(33,HIGH);
   lcd.init();lcd.setRotation(1);
@@ -1255,7 +1261,7 @@ void setup() {
 #endif
   touch.setRotation(1);
   prefs.begin("meshterm",false);
-  brightness=prefs.getUChar("light",255);brightness=max(uint8_t(40),brightness);autoDim=prefs.getBool("dim",true);
+  brightness=prefs.getUChar("light",255);brightness=max(uint8_t(40),brightness);autoDim=prefs.getBool("dim",true);hideUnsupportedEmoji=prefs.getBool("hideEmoji",true);
   ledcSetup(7,5000,8);ledcAttachPin(PILOT_BACKLIGHT,7);ledcWrite(7,0);lastTouchAt=millis();
   header("Mesh Pilot");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("Starting...",12,65,2);ledcWrite(7,brightness);
   lcd.suspendOutput(true);

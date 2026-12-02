@@ -2,7 +2,7 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.26.0**.
+Current development version: **0.26.1**.
 
 For current menus, bot persistence and repeater tools, use [the user guide](QUICK-START.md).
 The versioned sections below are a historical development record.
@@ -50,7 +50,8 @@ older messages and upward to return toward newer ones. **Latest** jumps to the
 bottom; **Write** and **Back** remain fixed underneath. Received UTF-8 is decoded before rendering;
 common emoji become small coloured icons or readable labels. Common Latin-1 accents
 are rendered in message bodies; small labels use plain letters. Unsupported
-characters receive [U+XXXX] labels. Raw journal
+non-emoji characters receive [character] labels; unsupported emojis are hidden
+by default (Tools > Setup > Text controls this). Raw journal
 bytes remain unchanged. Names in channel messages are sender-supplied text.
 
 ## Stylus scrolling (0.12)
@@ -1303,3 +1304,25 @@ application offset only; startup fixtures passed and its saved BLE bond and
 Wi-Fi reconnected. Invented BOTTEST and BOTEDITTEST storage fixtures passed;
 no RF diagnostic requests were sent automatically. Live repeater reports and
 physical bot power-cycle confirmation remain user checks.
+
+
+## Readable emoji handling (0.26.1)
+
+An initial set of 43 small drawn symbols covers common faces, gestures, hearts,
+weather, home, alerts and other frequently used emoji; several Unicode variants
+share a design. No downloaded emoji bitmap/font pack or large RAM image table
+is used. Unsupported emoji disappear by default. Tools > Setup > Text offers a
+saved Hide unsupported emoji checkbox; unchecking it shows descriptive labels,
+never Unicode debugging codes. Emoji decorations are omitted from sender labels.
+
+Incoming message text stays as raw UTF-8 in RAM until its sender/body boundary
+is identified. Converting decorative names before finding that boundary could
+expand a valid name beyond the old length check and put the entire prefix in
+the message. The new path splits first and converts afterwards. Journal bytes
+are unchanged, so retained messages benefit when reloaded. Quotes omit emojis;
+ordinary name text and @mentions remain. Unsupported non-emoji scripts still
+need a font and use [character] as a bounded fallback.
+
+Checks cover a decorated sender whose replacement text would exceed 64 bytes,
+emoji hiding/labels, keycaps, settings toggles, and strip rendering of the new
+symbols. No message or RF request is sent by these fixtures.

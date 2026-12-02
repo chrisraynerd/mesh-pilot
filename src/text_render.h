@@ -3,7 +3,13 @@
 #include <stddef.h>
 #include <string>
 #include <stdio.h>
+#include <string.h>
 namespace text_render {
+enum EmojiMode:uint8_t {LABELS,ICONS,OMIT};
+const char* const iconLabels[]={"[smile]","[heart]","[thumbs up]","[check]","[warning]","[SOS]","[hand]","[wave]","[cat]","[laugh]","[sad]","[cry]","[wink]","[cool]","[angry]","[cross]","[question]","[home]","[pin]","[sun]","[cloud]","[rain]","[lightning]","[fire]","[phone]","[radio]","[siren]","[alert]","[scream]","[thumbs down]","[thinking]","[eye roll]","[surprised]","[thanks]","[beer]","[rocket]","[kiss]","[tongue]","[clap]","[OK]","[muscle]","[sleep]","[party]"};
+inline bool hasIcon(const char* label){for(auto* known:iconLabels)if(!strcmp(label,known))return true;return false;}
+inline bool isEmoji(uint32_t cp){return (cp>=0x1f000&&cp<=0x1faff)||(cp>=0x2600&&cp<=0x27bf)||cp==0xa9||cp==0xae||cp==0x2122||cp==0x2139||cp==0x203c||cp==0x2049||cp==0x3030||cp==0x303d||cp==0x3297||cp==0x3299||cp==0x2b50||cp==0x2b55||(cp>=0x2194&&cp<=0x2199)||(cp>=0x21a9&&cp<=0x21aa)||(cp>=0x231a&&cp<=0x231b)||cp==0x2328||cp==0x23cf||(cp>=0x23e9&&cp<=0x23f3)||(cp>=0x23f8&&cp<=0x23fa)||cp==0x24c2||(cp>=0x25aa&&cp<=0x25ab)||cp==0x25b6||cp==0x25c0||(cp>=0x25fb&&cp<=0x25fe)||(cp>=0x2934&&cp<=0x2935)||(cp>=0x2b05&&cp<=0x2b07)||(cp>=0x2b1b&&cp<=0x2b1c);}
+
 enum Accent:uint8_t {NONE,GRAVE,ACUTE,CIRCUMFLEX,TILDE,DIAERESIS,RING,CEDILLA,SLASH};
 struct Latin {char base=0;Accent accent=NONE;};
 inline Latin latin(uint32_t cp){
@@ -33,10 +39,15 @@ inline uint32_t next(const uint8_t* p,size_t n,size_t& i) {
   if((count==1&&cp<0x80)||(count==2&&cp<0x800)||(count==3&&cp<0x10000)||cp>0x10ffff||(cp>=0xd800&&cp<=0xdfff))return 0xfffd;
   i+=count;return cp;
 }
-inline std::string convert(const uint8_t* p,size_t n,bool newlines=false,bool accents=false) {
+inline std::string convert(const uint8_t* p,size_t n,bool newlines=false,bool accents=false,EmojiMode mode=LABELS) {
   std::string out;out.reserve(n);
   for(size_t i=0;i<n;) {
     uint32_t cp=next(p,n,i);if(!cp)break;
+    if(cp=='#'||cp=='*'||(cp>='0'&&cp<='9')){
+      size_t look=i;uint32_t mark=look<n?next(p,n,look):0;if(mark==0xfe0f)mark=look<n?next(p,n,look):0;
+      if(mark==0x20e3){i=look;if(mode==LABELS){out+='[';out+=char(cp);out+=']';}continue;}
+    }
+    if(mode==OMIT&&isEmoji(cp))continue;
     if(newlines&&cp==10){out+='\n';continue;}
     if(newlines&&cp==13&&i<n&&p[i]==10)continue;
     if(accents){
@@ -49,7 +60,7 @@ inline std::string convert(const uint8_t* p,size_t n,bool newlines=false,bool ac
     }
     if(cp>=32&&cp<=126){out+=char(cp);continue;}
     if(cp<32||cp==127||cp==0xa0){out+=' ';continue;}
-    if((cp>=0x300&&cp<=0x36f)||cp==0x200d||cp==0xfe0e||cp==0xfe0f||(cp>=0x1f3fb&&cp<=0x1f3ff))continue;
+    if((cp>=0x300&&cp<=0x36f)||cp==0x200d||cp==0xfe0e||cp==0xfe0f||(cp>=0xe0020&&cp<=0xe007f)||(cp>=0x1f3fb&&cp<=0x1f3ff))continue;
     if(cp>=0xc0&&cp<=0xc5){out+='A';continue;}
     if(cp>=0xe0&&cp<=0xe5){out+='a';continue;}
     if(cp>=0xc8&&cp<=0xcb){out+='E';continue;}
@@ -87,6 +98,21 @@ inline std::string convert(const uint8_t* p,size_t n,bool newlines=false,bool ac
       case 0x1f641:case 0x2639:replacement="[sad]";break;
       case 0x1f622:case 0x1f62d:replacement="[cry]";break;
       case 0x1f609:replacement="[wink]";break;
+      case 0x1f631:replacement="[scream]";break;
+      case 0x1f60d:case 0x1f970:replacement="[heart]";break;
+      case 0x1f914:replacement="[thinking]";break;
+      case 0x1f644:replacement="[eye roll]";break;
+      case 0x1f605:case 0x1f606:case 0x1f601:case 0x1f60a:case 0x263a:replacement="[smile]";break;
+      case 0x1f62e:case 0x1f632:case 0x1f633:replacement="[surprised]";break;
+      case 0x1f64f:replacement="[thanks]";break;
+      case 0x1f618:case 0x1f617:replacement="[kiss]";break;
+      case 0x1f60b:case 0x1f61c:case 0x1f61d:replacement="[tongue]";break;
+      case 0x1f44f:replacement="[clap]";break;
+      case 0x1f44c:replacement="[OK]";break;
+      case 0x1f4aa:replacement="[muscle]";break;
+      case 0x1f634:replacement="[sleep]";break;
+      case 0x1f389:case 0x1f973:replacement="[party]";break;
+      case 0x1f4af:replacement="[100]";break;
       case 0x1f60e:replacement="[cool]";break;
       case 0x1f621:case 0x1f620:replacement="[angry]";break;
       case 0x1f44e:replacement="[thumbs down]";break;
@@ -108,23 +134,36 @@ inline std::string convert(const uint8_t* p,size_t n,bool newlines=false,bool ac
       case 0x1f499:case 0x1f49a:case 0x1f49b:case 0x1f49c:case 0x1f90d:case 0x1f9e1:replacement="[heart]";break;
       case 0xfffd:replacement="[?]";break;
     }
-    if(replacement)out+=replacement;
-    else {char marker[16];snprintf(marker,sizeof(marker),"[U+%04lX]",static_cast<unsigned long>(cp));out+=marker;}
+    if(replacement){if(mode==ICONS&&isEmoji(cp)&&!hasIcon(replacement))continue;out+=replacement;}
+    else {
+      // User-facing fallback, never an internal Unicode number masquerading as a name.
+      bool emoji=isEmoji(cp);if(emoji&&mode!=LABELS)continue;
+      const char* fallback=emoji?"[emoji]":"[character]";
+      size_t length=std::char_traits<char>::length(fallback);
+      if(out.size()<length||out.compare(out.size()-length,length,fallback))out+=fallback;
+    }
   }
   return out;
 }
-inline std::string ascii(const uint8_t* p,size_t n,bool newlines=false){return convert(p,n,newlines,false);}
-inline std::string screen(const uint8_t* p,size_t n,bool newlines=false){return convert(p,n,newlines,true);}
+inline std::string ascii(const uint8_t* p,size_t n,bool newlines=false,EmojiMode mode=LABELS){return convert(p,n,newlines,false,mode);}
+inline std::string screen(const uint8_t* p,size_t n,bool newlines=false,EmojiMode mode=ICONS){return convert(p,n,newlines,true,mode);}
 inline bool selfTest() {
   const uint8_t emoji[]={0xf0,0x9f,0x90,0xb1,'N','o','d','e',':',' ','h','e','l','l','o',' ',0xf0,0x9f,0x96,0x90,0xef,0xb8,0x8f};
   const uint8_t accents[]={'c','a','f',0xc3,0xa9,' ',0xe2,0x80,0x94,' ',0xc2,0xa3,'5'};
   const uint8_t bad[]={0xf0,0x9f,'O','K'};
   const uint8_t unknown[]={0xf0,0x9f,0x9a,0x80};
+  const uint8_t scream[]={0xf0,0x9f,0x98,0xb1};
+  const uint8_t unsupported[]={0xf0,0x9f,0xa7,0xac};
+  const uint8_t keycap[]={'1',0xef,0xb8,0x8f,0xe2,0x83,0xa3};
+  const uint8_t other[]={0xe4,0xb8,0xad};
   const uint8_t lines[]={'A',13,10,'B',10,'C'};
   return ascii(lines,sizeof(lines))=="A  B C"&&ascii(lines,sizeof(lines),true)=="A\nB\nC"&&ascii(emoji,sizeof(emoji))=="[cat]Node: hello [hand]"
     &&ascii(accents,sizeof(accents))=="cafe - GBP5"
     &&ascii(bad,sizeof(bad))=="[?][?]OK"
     &&ascii(unknown,sizeof(unknown))=="[rocket]"
+    &&screen(keycap,sizeof(keycap)).empty()&&ascii(keycap,sizeof(keycap))=="[1]"
+    &&screen(scream,sizeof(scream))=="[scream]"&&screen(unsupported,sizeof(unsupported)).empty()&&ascii(scream,sizeof(scream),false,OMIT).empty()
+    &&ascii(scream,sizeof(scream))=="[scream]"&&ascii(unsupported,sizeof(unsupported))=="[emoji]"&&ascii(other,sizeof(other))=="[character]"
     &&screen(accents,sizeof(accents))=="caf\xc3\xa9 - GBP5";
 }
 }

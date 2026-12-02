@@ -51,7 +51,7 @@ int configuredCommand(int slot,const bot::Trigger& trigger,std::string& argument
 }
 bot_edit::Values replyValues(int slot,const bot::Trigger& t,const String& standard){
   bot_edit::Values v;v.location=botChannels[slot].place;v.sender=t.sender.substr(0,24);v.hops=t.hops<0?"unknown":String(t.hops).c_str();v.snr=t.hasSnr?String(t.snr/4.0f,2).c_str():"unavailable";
-  v.battery=haveBattery?(String(batteryMv/1000.0f,2)+" V").c_str():"unavailable";v.uptime=String(uint32_t(esp_timer_get_time()/60000000ULL)).c_str();v.version="0.26.0";v.standard=standard.c_str();
+  v.battery=haveBattery?(String(batteryMv/1000.0f,2)+" V").c_str():"unavailable";v.uptime=String(uint32_t(esp_timer_get_time()/60000000ULL)).c_str();v.version="0.26.1";v.standard=standard.c_str();
   for(int i=0;i<11;i++)if(botChannels[slot].flags&(1u<<i)){String alias=effectiveAlias(slot,i);int comma=alias.indexOf(',');alias=comma<0?alias:alias.substring(0,comma);if(v.commands.size()+alias.length()+1>100)break;if(v.commands.size())v.commands+=' ';v.commands+=alias.c_str();}return v;
 }
 bool configuredReply(int slot,int kind,const bot::Trigger& t,const String& standard,String& result){

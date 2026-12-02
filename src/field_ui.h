@@ -80,7 +80,7 @@ void drawMessageDetail(){
   else if(result->state==field::SendState::ACCEPTED)explanation="Your Heltec accepted the command. Waiting for radio evidence; delivery is not confirmed yet.";
   else explanation="No matching radio confirmation is recorded. This does not prove the message failed to arrive.";
   wrapped(explanation,12,106,3);
-  if(detailHasMessage)wrapped(detailMessage.text,12,143,2);
+  if(detailHasMessage)wrapped(displayText(detailMessage.text),12,143,2);
   smallButton(12,177,92,28,"Back");if(detailHasMessage&&!detailMessage.direct)smallButton(110,173,198,36,"Reply in channel");
   lcd.setTextColor(sendResultsFailed?TFT_ORANGE:TFT_WHITE,BG);
   lcd.drawString(sendResultsFailed?"Result not safely saved; storage unavailable.":result?"Result recorded: "+fieldUtc(result->updated):"Hold a message still, then release for details.",12,215,1);

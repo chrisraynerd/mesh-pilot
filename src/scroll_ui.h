@@ -24,8 +24,7 @@ void chatButtons(){
   drawnAt=lcd.clears();lastScreen=screen;lastNew=chatPosition.newMessages;
 }
 String bubbleBody(String body){
-  const char* labels[]={"[smile]","[heart]","[thumbs up]","[check]","[warning]","[SOS]","[hand]","[wave]","[cat]","[laugh]","[sad]","[cry]","[wink]","[cool]","[angry]","[cross]","[question]","[home]","[pin]","[sun]","[cloud]","[rain]","[lightning]","[fire]","[phone]","[radio]","[siren]","[alert]"};
-  for(size_t i=0;i<sizeof(labels)/sizeof(labels[0]);i++){char marker[2]={char(128+i),0};body.replace(labels[i],marker);}return body;
+  for(size_t i=0;i<sizeof(text_render::iconLabels)/sizeof(text_render::iconLabels[0]);i++){char marker[2]={char(128+i),0};body.replace(text_render::iconLabels[i],marker);}return body;
 }
 // Internal icon markers occupy continuation-byte values only at glyph boundaries.
 // Consume a complete UTF-8 sequence before interpreting the next marker.
@@ -46,7 +45,19 @@ std::vector<BubbleLine> bubbleLines(const String& text){
 
 void bubbleIcon(PilotCanvas& t,uint8_t icon,int x,int y,uint16_t background){
   const uint16_t yellow=0xFEA0,red=0xF986;int cx=x+8,cy=y+8;
-  if(icon==15){t.drawLine(x+3,y+3,x+13,y+13,red);t.drawLine(x+3,y+13,x+13,y+3,red);}
+  if(icon==28){
+    t.fillCircle(cx,cy,7,yellow);t.fillCircle(x+5,y+5,2,background);t.fillCircle(x+11,y+5,2,background);t.fillRoundRect(x+6,y+9,5,6,2,background);
+    t.fillRoundRect(x,y+8,3,8,1,0xFD8E);t.fillRoundRect(x+14,y+8,3,8,1,0xFD8E);
+  }
+  else if(icon==29){t.fillRoundRect(x+5,y+1,10,9,2,yellow);t.fillRoundRect(x+7,y+7,4,9,2,yellow);t.fillRect(x+1,y+1,3,8,0x5C7F);}
+  else if(icon==33){t.fillTriangle(x+7,y+1,x+2,y+12,x+7,y+12,yellow);t.fillTriangle(x+9,y+1,x+9,y+12,x+14,y+12,yellow);t.fillRect(x+1,y+12,6,4,ACCENT);t.fillRect(x+9,y+12,6,4,ACCENT);}
+  else if(icon==34){t.fillRoundRect(x+3,y+4,9,12,2,yellow);t.fillCircle(x+5,y+4,3,TFT_WHITE);t.fillCircle(x+10,y+4,3,TFT_WHITE);t.drawLine(x+12,y+7,x+15,y+7,yellow);t.drawLine(x+15,y+7,x+15,y+13,yellow);t.drawLine(x+12,y+13,x+15,y+13,yellow);}
+  else if(icon==35){t.fillTriangle(x+3,y+11,x+12,y+2,x+15,y+5,TFT_WHITE);t.fillTriangle(x+3,y+11,x+7,y+15,x+15,y+5,TFT_WHITE);t.fillCircle(x+11,y+6,2,ACCENT);t.fillTriangle(x+2,y+11,x,y+17,x+7,y+15,red);}
+  else if(icon==38){for(int a=0;a<2;a++){t.fillRoundRect(x+2+a*6,y+6,6,9,2,yellow);for(int i=0;i<3;i++)t.drawLine(x+2+a*6+i*2,y+7,x+a*6+i*2,y+2,yellow);}t.drawLine(x+10,y,x+10,y+3,ACCENT);t.drawLine(x+14,y+2,x+12,y+4,ACCENT);}
+  else if(icon==39){t.fillCircle(x+7,y+10,5,yellow);t.fillCircle(x+7,y+10,2,background);for(int i=0;i<3;i++)t.fillRoundRect(x+9+i*2,y+1+i,2,10,1,yellow);}
+  else if(icon==40){t.fillRoundRect(x+2,y+10,13,6,3,yellow);t.fillRoundRect(x+10,y+3,5,12,2,yellow);t.fillRoundRect(x+6,y+1,8,5,2,yellow);t.fillCircle(x+8,y+11,4,yellow);}
+  else if(icon==42){t.fillTriangle(x+1,y+16,x+5,y+5,x+12,y+12,yellow);t.fillCircle(x+12,y+3,1,red);t.fillCircle(x+15,y+8,1,ACCENT);t.drawLine(x+3,y+2,x+5,y+3,ACCENT);t.drawLine(x+9,y,x+9,y+2,TFT_GREEN);}
+  else if(icon==15){t.drawLine(x+3,y+3,x+13,y+13,red);t.drawLine(x+3,y+13,x+13,y+3,red);}
   else if(icon==16){t.setTextColor(yellow,background);t.drawString("?",x+3,y,2);}
   else if(icon==17){t.fillTriangle(x,y+8,x+8,y,x+16,y+8,red);t.fillRect(x+3,y+7,10,9,0xAD55);t.fillRect(x+7,y+10,3,6,background);}
   else if(icon==18){t.fillCircle(cx,y+5,5,red);t.fillTriangle(x+3,y+6,x+13,y+6,cx,y+16,red);t.fillCircle(cx,y+5,2,background);}
@@ -70,6 +81,12 @@ void bubbleIcon(PilotCanvas& t,uint8_t icon,int x,int y,uint16_t background){
     if(icon==12)t.drawLine(x+9,y+6,x+13,y+6,background);
     if(icon==13){t.fillRect(x+2,y+4,6,4,background);t.fillRect(x+9,y+4,6,4,background);t.drawLine(x+6,y+5,x+10,y+5,background);}
     if(icon==14){t.drawLine(x+3,y+3,x+7,y+5,background);t.drawLine(x+9,y+5,x+13,y+3,background);}
+    if(icon==30){t.drawLine(x+4,y+4,x+7,y+4,background);t.fillCircle(x+11,y+13,3,0xFD8E);t.drawLine(x+6,y+10,x+10,y+10,background);}
+    if(icon==31){t.fillCircle(x+5,y+5,2,TFT_WHITE);t.fillCircle(x+11,y+5,2,TFT_WHITE);t.drawFastHLine(x+5,y+11,7,background);}
+    if(icon==32)t.fillCircle(cx,y+11,3,background);
+    if(icon==36){t.fillCircle(x+14,y+10,2,red);t.fillCircle(x+16,y+10,2,red);t.fillTriangle(x+12,y+10,x+18,y+10,x+15,y+15,red);}
+    if(icon==37)t.fillRoundRect(x+7,y+11,4,5,2,red);
+    if(icon==41){t.drawFastHLine(x+3,y+6,4,background);t.drawFastHLine(x+9,y+6,4,background);t.setTextColor(TFT_WHITE,background);t.drawString("z",x+12,y-2,1);}
     if(icon==9){t.fillCircle(x+1,y+9,2,0x5C7F);t.fillCircle(x+15,y+9,2,0x5C7F);}}
 }
 String bubbleStatus(const ChatMessage& m){
@@ -164,6 +181,10 @@ bool scrollUiSelfTest(){
   Screen original=screen;uint8_t originalChannel=currentChannel;screen=Screen::CHAT;currentChannel=0;resetChatView=true;messages.clear();incomingSequence=0;
   for(int i=0;i<20;i++)remember(0,false,"Unit: scrolling fixture",i+1);buildTimeline(false);
   bool ok=chatPosition.following&&chatPosition.offset==chatPosition.maximum()&&timelineBubbles.size()==20&&timelineBubbles[0].height>=50;
+  String decorated="@99";for(int i=0;i<7;i++)decorated+="\xf0\x9f\x98\xb1";decorated+=": hello";
+  remember(0,false,decorated,21);auto flow=chatFlow(messages.back());
+  ok=ok&&flow.text.substring(flow.userEnd)=="hello"&&flow.text.indexOf("U+")<0&&flow.text.indexOf("Unknown")<0;
+  messages.pop_back();
   int removedHeight=timelineBubbles[0].height;chatPosition.drag(44);int before=chatPosition.offset;
   remember(0,false,"Unit: arriving fixture",21);buildTimeline(false);ok=ok&&!chatPosition.following&&chatPosition.offset==before;
   Reply different{};different.code=8;different.length=9;different.data[0]=8;different.data[1]=1;noteTimelineIncoming(different);ok=ok&&!chatPosition.newMessages;
@@ -178,7 +199,7 @@ bool scrollBandSelfTest(){
   PilotCanvas reference(&lcd),band(&lcd);reference.setColorDepth(16);band.setColorDepth(16);
   if(!reference.createSprite(CHAT_WIDTH,32)||!band.createSprite(CHAT_WIDTH,8)){reference.deleteSprite();band.deleteSprite();Serial.println("Native band fixture allocation failed");return false;}
   messages.push_back({0,false,"",1,{},false,1});TimelineBubble b{};b.message=0;b.x=0;b.width=268;b.height=69;b.sender="Fixture";b.time="12:34";
-  bool ok=true;const char* samples[]={"Hello [heart] [smile] [thumbs up] [warning] [check] [SOS] [cat] [hand] [laugh]","> Alice: Meet at the gate\nOn my way [thumbs up]","caf\xc3\xa9 No\xc3\xabl \xc3\x85ngstr\xc3\xb6m [home] [rain] [siren]"};
+  bool ok=true;const char* samples[]={"Hello [heart] [smile] [thumbs up] [warning] [check] [SOS] [cat] [hand] [laugh]","> Alice: Meet at the gate\nOn my way [thumbs up]","caf\xc3\xa9 No\xc3\xabl \xc3\x85ngstr\xc3\xb6m [home] [rain] [siren] [scream] [thumbs down] [thanks] [beer] [rocket] [clap] [OK] [muscle] [party]"};
   auto split=bubbleLines("abc\ndef");ok=split.size()==2&&split[0].start==0&&split[0].end==3&&split[1].start==4&&split[1].end==7;
   auto accented=bubbleLines("caf\xc3\xa9");ok=ok&&accented.size()==1&&accented[0].end==5;
   for(const char* sample:samples){b.body=bubbleBody(sample);b.lines=bubbleLines(b.body);b.height=CHAT_BODY+11+b.lines.size()*CHAT_LINE;

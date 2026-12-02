@@ -225,6 +225,7 @@ bool receptionRefreshSelfTest(){
   ok=ok&&lcd.clearRequests()==clears&&timelineBubbles.empty();
   drawChannels();clears=lcd.clearRequests();remember(1,false,"Other: unread",200);refreshIncomingMessages(other);ok=ok&&lcd.clearRequests()==clears;
   drawSettings();clears=lcd.clearRequests();paintSettingsReadings();ok=ok&&lcd.clearRequests()==clears;
+  bool oldEmoji=hideUnsupportedEmoji;drawTextOptions();terminalTouch(150,65);ok=ok&&hideUnsupportedEmoji!=oldEmoji;terminalTouch(150,65);ok=ok&&hideUnsupportedEmoji==oldEmoji;
   messages.clear();incomingSequence=0;timelineBubbles.clear();timelineKey="";releaseChatCanvas();resetChatView=true;
   currentChannel=oldChannel;maxChannels=oldMax;channels[0]=old0;channels[1]=old1;screen=original;return ok;
 }

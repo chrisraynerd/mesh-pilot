@@ -2,7 +2,7 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.27.0**.
+Current development version: **0.28.0**.
 
 For current menus, bot persistence and repeater tools, use [the user guide](QUICK-START.md).
 The versioned sections below are a historical development record.
@@ -1362,3 +1362,45 @@ invented files to test maximum-size phrases, alert settings, corruption, searche
 past 80 retained messages, channel boundaries, filters and truncated journals.
 No RF dispatcher is invoked by the fixtures. Physical controls and live alert
 arrival behavior still need user review.
+
+
+## Heltec setup and remote management (0.28)
+
+Tools > More now includes Heltec and Repeaters. Local setup covers identity,
+fixed position/sharing, radio parameters, power, path hashes and a new BLE PIN.
+Self/device-info snapshots are read over BLE. Validated setters freeze one
+command and read back relevant fields before reporting verified success. PINs
+are write-only and report radio acceptance. Other-parameter writes preserve
+manual-contact, telemetry and multi-ACK fields in the protocol's actual order.
+Radio edits preserve companion repeat mode. No automatic setting changes or
+write retries occur. Read/write timeouts reconnect without replaying the write.
+
+Repeater management adds password login, session resume/end, available telemetry,
+access-list reads, and a manually confirmed remote command console. A library
+prepares common identity, radio, routing, region, permissions, password, owner,
+clock and system operations; arbitrary remote-supported commands can be typed
+within the 120-byte bound. This gives access to firmware-supported management,
+not to serial-only functions or permissions the user does not have. The console
+retains six bounded RAM replies; typed CLI data is excluded from normal chat
+journals. Known legacy repeater CLI replies are also handled separately.
+Passwords are not persisted. Login prefix, binary response tag and target/radio
+are checked; one remote transaction is allowed at a time. No-reply means
+unconfirmed, particularly for commands such as reboot which may send no reply.
+
+The original Cayenne-LPP decoder supports common scalar, vector, colour and GPS
+fields, including signed MeshCore voltage/current conventions. Unknown/truncated
+readings leave an explicitly partial report. Large integer readings retain their
+raw value rather than rounding an epoch/frequency through a float. Cache pages
+are snapshots without automatic RF polling.
+
+Protocol references: [MeshCore companion firmware](https://github.com/meshcore-dev/MeshCore/blob/main/examples/companion_radio/MyMesh.cpp),
+[remote CLI reference](https://github.com/meshcore-dev/MeshCore/blob/main/docs/cli_commands.md),
+[official Python packet definitions](https://github.com/meshcore-dev/meshcore_py/blob/main/src/meshcore/packets.py),
+and [Cayenne-LPP wire definitions](https://github.com/ElectronicCats/CayenneLPP/blob/master/src/CayenneLPP.h).
+No external UI or implementation was copied. Embedded help now has nine pages.
+
+Portable and boot fixtures exercise settings bounds, signed telemetry, malformed
+readings, setter layouts, invalid PINs, fake login/CLI replies, target isolation
+and navigation without invoking the RF dispatcher. Live configuration writes
+and repeater login require manual review; automatic device verification reads
+settings without changing them.

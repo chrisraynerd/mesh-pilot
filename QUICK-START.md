@@ -1,6 +1,6 @@
 # Mesh Pilot user guide
 
-Current for **0.27.0**. Mesh Pilot uses the display for reading, typing and tools;
+Current for **0.28.0**. Mesh Pilot uses the display for reading, typing and tools;
 your Heltec provides the MeshCore radio. Internet is optional. Messaging,
 contacts, channels, discovery, coverage tests and offline bots work without it.
 Weather needs internet or an explicitly labelled cached report.
@@ -260,6 +260,79 @@ a saved channel-replacement boundary are excluded so they cannot be mistaken
 for the new channel. Saved history remains limited by available local storage;
 this update does not export, erase or automatically prune it.
 
-**Help** contains seven short pages covering reading/typing, delivery evidence,
+**Help** contains nine short pages covering reading/typing, delivery evidence,
 connection checks, coverage tools, alerts, bots, and power/storage. All work
 without internet.
+
+
+## Heltec identity and radio setup
+
+Open **Tools > More > Heltec**. Three pages show the radio's name, fixed
+latitude/longitude, position sharing, frequency, bandwidth, spreading factor,
+coding rate, transmit power, path-hash size and Bluetooth PIN control.
+**Refresh settings** on page 3 reads current settings over Bluetooth and sends
+no LoRa message. The normal connection handshake also loads these readings.
+
+Tap a field, edit its value, then **Save**. For position sharing, tap the value
+to switch On/Off before Save. Ordinary changes are read back and labelled
+**Saved and verified** only when the relevant value matches. A rejected or
+uncertain operation asks you to reload; writes are never automatically retried.
+Keep the Heltec powered for at least five seconds after a successful save.
+
+Use radio settings matching the mesh you intend to use. Frequency is MHz and
+bandwidth is kHz. Hardware may reject settings it cannot support. Existing
+companion repeat mode is preserved while editing radio parameters. Position is
+manually entered; this does not add a GPS receiver or automatically advertise.
+Path-hash changes need compatible firmware. A new Bluetooth PIN must be six
+digits starting with 1-9. The radio cannot reveal its current PIN, so PIN saves
+report acceptance rather than read-back verification. Keep your own record.
+Opening any settings screen does not write configuration.
+
+## Repeater management
+
+Use **Tools > More > Repeaters**, select a saved repeater, then **Tools > Manage /
+login / console**. This is also available from the existing All nodes list.
+The management pages offer Login/session, Console, Command library, Telemetry,
+Health, Neighbours, Trace, End session and Access list.
+
+**Login** accepts this repeater's guest or admin password, entered on the CYD.
+A blank guest password can be tried deliberately with Login if appropriate to
+your repeater. No password is guessed or sent just by opening the screen.
+The repeater reports its permissions. **Resume** asks the Heltec whether it
+remembers a session; this does not prove current remote permissions. End session
+stops the Heltec's connection tracking. Passwords are masked and not saved to
+flash; connection loss/restart clears the session view.
+
+**Telemetry > Refresh** requests one report. Pages show available sensor
+channels, units and values. Temperature, humidity, voltage/current, pressure,
+GPS and other common Cayenne-LPP readings are decoded when present. Missing
+sensors are not invented. Unknown or truncated tails are labelled partial.
+Reports are snapshots; nothing is polled automatically.
+
+**Access list > Refresh** requests the returned access entries. A short key is
+shown as a contact name only when it matches uniquely. Tap an entry to prepare
+a permission command; fill in a full public key if it cannot be resolved. The
+returned list may be bounded by firmware response size.
+
+The **Command library** has categories for identity/location, radio/power,
+routing/adverts, regions, access/passwords, owner/system and sensor/tuning
+settings. Selecting a command only places its text in the console. Complete
+any required values with Edit. You can also type a supported remote command
+from scratch, up to 120 plain characters.
+
+**Send** opens a review screen; **Send once** performs the action. Configuration,
+password, region, permission and reboot commands can change the remote repeater.
+Some settings need a separate reboot; region changes may need `region save`.
+The repeater firmware and your access level determine which commands it accepts.
+Serial-only commands are not available over radio. Mesh Pilot does not bypass
+permissions or automatically retry a timed-out action. If a reply is missing,
+read the setting before deciding whether to send again: the change may have
+already happened.
+
+The console keeps the latest six response chunks in RAM, with paging for long
+text. Administrative output can contain secrets, so it is not stored in normal
+chat history or printed to USB logs. Sensitive outgoing commands are hidden on
+the review screen and cleared after radio acceptance. Actual remote output is
+shown as received, rather than automatically claiming a setting was applied.
+Live login, permissions and writes need review with a reachable repeater you
+are authorised to manage.

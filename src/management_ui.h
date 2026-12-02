@@ -23,7 +23,7 @@ std::vector<int> filteredContacts(bool nodes) {
 }
 bool managementIdle() {
   if(contactsParked){managementInfo="Weather lookup running; try again shortly";return false;}
-  if(!ready||!linkActive||pending!=Pending::NONE||networkAction!=NetworkAction::NONE||remoteWaiting) {
+  if(!ready||!linkActive||pending!=Pending::NONE||networkAction!=NetworkAction::NONE||remoteWaiting||adminBusy()) {
     managementInfo="Radio busy; please try again shortly";return false;
   }return true;
 }
@@ -93,6 +93,7 @@ void beginTextEdit(int purpose) {
   upperCase=false;symbols=false;drawTextEditor();
 }
 void returnEditor() {
+  if(editorReturn==Screen::HELTEC_FIELD||editorReturn==Screen::ADMIN_LOGIN||editorReturn==Screen::ADMIN_CONSOLE){returnRadioEditor();return;}
   if(editorReturn==Screen::QUICK_DETAIL||editorReturn==Screen::ARCHIVE){returnExtraEditor();return;}
   if(editorReturn==Screen::WIFI_SETUP){if(textPurpose==13)editText="";drawWifi();}
   else if(editorReturn==Screen::BOT_REPLY)drawBotReplySettings();
@@ -109,7 +110,7 @@ void drawTextEditor() {
   bool full=screen!=Screen::TEXT_EDIT||drawnAt!=lcd.clears()||oldPurpose!=textPurpose;
   bool keyboard=full||oldUpper!=upperCase||oldSymbols!=symbols||oldCredentials!=credentialSymbols;
   screen=Screen::TEXT_EDIT;
-  const char* titles[]={"Find contact (blank clears)","Channel name","Channel key: 32 hex digits","Contact name","Public key: 64 hex digits","Name this test location","Antenna test location","Name antenna A","Name antenna B","Bot location label","Bot aliases (comma separated)","Bot reply","Wi-Fi name (SSID)","Wi-Fi password"};if(full)header(textPurpose>=0&&textPurpose<int(sizeof(titles)/sizeof(titles[0]))?titles[textPurpose]:"Edit text");
+  const char* titles[]={"Find contact (blank clears)","Channel name","Channel key: 32 hex digits","Contact name","Public key: 64 hex digits","Name this test location","Antenna test location","Name antenna A","Name antenna B","Bot location label","Bot aliases (comma separated)","Bot reply","Wi-Fi name (SSID)","Wi-Fi password","Quick text","Find saved messages","Heltec setting","Remote command","Repeater password","New Bluetooth PIN"};if(full)header(textPurpose>=0&&textPurpose<int(sizeof(titles)/sizeof(titles[0]))?titles[textPurpose]:"Edit text");
   paintEntryArea(false);
   if(keyboard){
   const char* normal[]={"qwertyuiop","asdfghjkl","zxcvbnm.,?"};
@@ -118,11 +119,11 @@ void drawTextEditor() {
   bool hex=textPurpose==2||textPurpose==4;
   for(int row=0;row<3;row++) {
     const char* extra[]={"[]{}<>\\|~^","\"`;:","!@#$%&*()"};
-    String keys=(textPurpose==12||textPurpose==13||textPurpose==11)&&credentialSymbols==2?extra[row]:hex?hexKeys[row]:symbols?special[row]:normal[row];if(!keys.length())continue;if(upperCase&&!hex&&!symbols)keys.toUpperCase();
+    String keys=(textPurpose==12||textPurpose==13||textPurpose==11||textPurpose==17||textPurpose==18)&&credentialSymbols==2?extra[row]:hex?hexKeys[row]:symbols?special[row]:normal[row];if(!keys.length())continue;if(upperCase&&!hex&&!symbols)keys.toUpperCase();
     int width=296/keys.length();for(size_t col=0;col<keys.length();col++){char label[]={keys[col],0};smallButton(12+col*width,83+row*32,width-2,29,label);}
   }
   if(hex){smallButton(12,180,96,30,"Clear");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("0-9 and a-f",122,190,1);}
-  else {smallButton(12,180,46,30,upperCase?"abc":"ABC");smallButton(62,180,46,30,(textPurpose==12||textPurpose==13||textPurpose==11)?(credentialSymbols==0?"123":credentialSymbols==1?"More":"abc"):symbols?"abc":"123");smallButton(112,180,100,30,"Space");}
+  else {smallButton(12,180,46,30,upperCase?"abc":"ABC");smallButton(62,180,46,30,(textPurpose==12||textPurpose==13||textPurpose==11||textPurpose==17||textPurpose==18)?(credentialSymbols==0?"123":credentialSymbols==1?"More":"abc"):symbols?"abc":"123");smallButton(112,180,100,30,"Space");}
   smallButton(216,180,92,30,"Delete");
   }
   if(full){smallButton(12,214,68,23,"Cancel");smallButton(228,214,80,23,"Done");}
@@ -248,18 +249,19 @@ bool managementTouch(int x,int y) {
     if(y>=83&&y<179&&x>=12&&x<308) {
       int row=(y-83)/32;const char* normal[]={"qwertyuiop","asdfghjkl","zxcvbnm.,?"};const char* special[]={"1234567890","!@#$%&*()","-_=+/:;?'"};const char* digits[]={"1234567890","abcdef",""};
       const char* extra[]={"[]{}<>\\|~^","\"`;:","!@#$%&*()"};
-      String keys=(textPurpose==12||textPurpose==13||textPurpose==11)&&credentialSymbols==2?extra[row]:hex?digits[row]:symbols?special[row]:normal[row];if(upperCase&&!hex&&!symbols)keys.toUpperCase();
+      String keys=(textPurpose==12||textPurpose==13||textPurpose==11||textPurpose==17||textPurpose==18)&&credentialSymbols==2?extra[row]:hex?digits[row]:symbols?special[row]:normal[row];if(upperCase&&!hex&&!symbols)keys.toUpperCase();
       if(keys.length()){int width=296/keys.length(),col=(x-12)/width;if(col<int(keys.length())&&(x-12)%width<width-2&&(y-83)%32<29&&editText.length()<textLimit){editText+=keys[col];drawTextEditor();}}
     } else if(y>=180&&y<210) {
       if(x>=12&&x<=58){if(hex)editText="";else upperCase=!upperCase;}
-      else if(x>=62&&x<=108){if(hex)editText="";else if(textPurpose==12||textPurpose==13||textPurpose==11){credentialSymbols=(credentialSymbols+1)%3;symbols=credentialSymbols!=0;}else symbols=!symbols;}
+      else if(x>=62&&x<=108){if(hex)editText="";else if(textPurpose==12||textPurpose==13||textPurpose==11||textPurpose==17||textPurpose==18){credentialSymbols=(credentialSymbols+1)%3;symbols=credentialSymbols!=0;}else symbols=!symbols;}
       else if(x>=112&&x<=212){if(!hex&&editText.length()<textLimit)editText+=' ';}
       else if(x>=216&&x<=308&&editText.length()){size_t pos=editText.length()-1;while(pos&&((uint8_t(editText[pos])&0xc0)==0x80))pos--;editText.remove(pos);}
       drawTextEditor();
     } else if(y>=214&&y<=237) {
       if(x>=12&&x<=80)returnEditor();
       else if(x>=228&&x<=308) {
-        if(textPurpose==14||textPurpose==15){if(!saveExtraText())return true;}
+        if(textPurpose>=16&&textPurpose<=19){if(!saveRadioText())return true;}
+        else if(textPurpose==14||textPurpose==15){if(!saveExtraText())return true;}
         else if(textPurpose==0){contactSearch=editText;contactSearch.trim();nodePage=directPage=0;}
         else if(textPurpose==1)editChannelName=editText;
         else if(textPurpose==2)editChannelKey=editText;

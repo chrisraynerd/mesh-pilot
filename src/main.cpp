@@ -33,6 +33,7 @@
 #include "weather_tools.h"
 #include "activity_tools.h"
 #include "extra_tools.h"
+#include "radio_tools.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -50,7 +51,7 @@ const char* SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 float ax, bx, cx, ay, by, cy;
 bool calibrated = false;
 bool pressed = false;
-enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION, BOT_REPLY, BOT_PREVIEW, QUICK_TEXTS, QUICK_DETAIL, ARCHIVE, ARCHIVE_MESSAGE, HELP, ALERT_CHANNELS, ALERT_CONFIG, ALERT_NOTICE, TEXT_OPTIONS, REPEATER_TOOLS, REPEATER_HEALTH, REPEATER_NEIGHBOURS, REPEATER_TRACE };
+enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION, BOT_REPLY, BOT_PREVIEW, HELTEC_SETUP, HELTEC_FIELD, ADMIN_MENU, ADMIN_LOGIN, ADMIN_CONSOLE, ADMIN_LIBRARY, ADMIN_TELEMETRY, ADMIN_ACL, ADMIN_CONFIRM, QUICK_TEXTS, QUICK_DETAIL, ARCHIVE, ARCHIVE_MESSAGE, HELP, ALERT_CHANNELS, ALERT_CONFIG, ALERT_NOTICE, TEXT_OPTIONS, REPEATER_TOOLS, REPEATER_HEALTH, REPEATER_NEIGHBOURS, REPEATER_TRACE };
 Screen screen = Screen::HOME;
 std::vector<NimBLEAdvertisedDevice> radios;
 int selected = -1;
@@ -106,7 +107,7 @@ QueueHandle_t replies;
 uint8_t waitingFor = 0;
 uint32_t replyDeadline = 0;
 bool linkActive = false;
-enum class Pending { NONE, SELF, INFO, CLOCK, CHANNEL, SYNC, SEND, CONTACTS, STATS, PROBE, SET_CLOCK, MANAGE, VERIFY_CHANNEL, BATTERY, DISCOVER, ADVERT };
+enum class Pending { NONE, SELF, INFO, CLOCK, CHANNEL, SYNC, SEND, CONTACTS, STATS, PROBE, SET_CLOCK, MANAGE, VERIFY_CHANNEL, BATTERY, DISCOVER, ADVERT, RADIO_READ, RADIO_WRITE, RADIO_VERIFY, ADMIN_REQUEST };
 Pending pending=Pending::NONE;
 String channels[40];
 uint8_t channelKeys[40][16],selfPublicKey[32];
@@ -208,6 +209,24 @@ void returnExtraEditor();
 bool extrasSelfTest();
 bool extrasStorageSelfTest();
 void stopArchive();
+void requestRadioRead();
+void drawHeltecSetup();
+void drawHeltecField();
+void captureRadioSelf(const Reply& r);
+void captureRadioInfo(const Reply& r);
+bool handleRadioReply(const Reply& r);
+bool handleRadioTimeout(Pending job);
+bool radioTouch(int x,int y);
+void tickRadioTools();
+bool saveRadioText();
+void returnRadioEditor();
+void openAdmin();
+bool adminBusy();
+void resetRadioSession();
+bool handleAdminReply(const Reply& r);
+bool handleAdminMessage(const Reply& r);
+void tickAdmin();
+bool radioUiSelfTest();
 uint32_t journalRecordOffset=0xffffffffu,journalBoundary[40]{};
 
 void drawBotChannels();
@@ -410,7 +429,7 @@ void button(int x, int y, int w, const char* label) {
 }
 void home() {
   screen=Screen::HOME;
-  header("Mesh Pilot / 0.27.0");
+  header("Mesh Pilot / 0.28.0");
   lcd.drawString("Screen + touch ready",12,48,2);
   lcd.drawString("Heltec stays on MeshCore firmware.",12,72,2);
   lcd.drawString("Turn on your Heltec, then scan.",12,96,2);
@@ -521,6 +540,7 @@ void linkScreen(const char* title, const char* detail) {
     button(12,184,190,"Back to radios");if(prefs.getString("radioAddr","").length())button(212,184,96,"Saved");}
 }
 void failLink(const char* detail,bool retry=true) {
+  resetRadioSession();
   resetBotLink();
   if(ready){resumeAfterReconnect=true;reconnectReturn=screen;}
   saveReadState();saveDraftNow();
@@ -587,7 +607,7 @@ void connectRadio(bool automatic) {
   ready=false;pending=Pending::NONE;haveBattery=false;batteryWanted=true;
   memset(channelKeys,0,sizeof(channelKeys));memset(haveChannelKey,0,sizeof(haveChannelKey));haveSelfKey=false;wireName="";
   for(auto& s:sends)s.active=false;pendingSend=-1;latestSend=-1;
-  contactRevision++;contacts.clear();contactsLoaded=false;nodeSelected=-1;nodePage=0;contactsTruncated=false;contactSearch="";manageAction=ManageAction::NONE;
+  resetRadioSession();contactRevision++;contacts.clear();contactsLoaded=false;nodeSelected=-1;nodePage=0;contactsTruncated=false;contactSearch="";manageAction=ManageAction::NONE;
   fieldScanState=0;haveFieldProof=false;fieldProofTarget="";coverageCapture=false;coverageActiveId=0;
   nearby.active=false;nearby.count=0;discoveryInfo="Tap Scan to check for nearby repeaters.";
   networkAction=NetworkAction::NONE;remoteWaiting=false;haveProbeTarget=false;resetRemoteSession();networkResult="No remote test yet";
@@ -653,6 +673,7 @@ void tickClock() {
       else if(strcmp(command,"STORAGETEST")==0&&pending!=Pending::SEND&&pending!=Pending::MANAGE&&pending!=Pending::VERIFY_CHANNEL&&!antennaBatch&&!antennaSampleActive)Serial.printf("Isolated read-state and draft storage fixtures: %s\n",terminalStorageSelfTest()?"passed":"FAILED");
       else if(strcmp(command,"FIELDTEST")==0&&pending!=Pending::SEND&&pending!=Pending::MANAGE&&pending!=Pending::VERIFY_CHANNEL&&!coverageCapture&&!antennaBatch&&!antennaSampleActive)Serial.printf("Isolated delivery and coverage storage fixtures: %s\n",fieldStorageSelfTest()?"passed":"FAILED");
       else if(strcmp(command,"ANTTEST")==0&&pending!=Pending::SEND&&pending!=Pending::MANAGE&&pending!=Pending::VERIFY_CHANNEL&&!antennaBatch&&!antennaSampleActive)Serial.printf("Isolated antenna storage fixtures: %s\n",antennaStorageSelfTest()?"passed":"FAILED");
+      else if(strcmp(command,"RADIOREAD")==0&&ready)requestRadioRead();
       else if(strcmp(command,"NET?")==0)internetStatus();
       else if(strcmp(command,"WXSTORETEST")==0&&pending==Pending::NONE&&!weatherBusyForDiagnostics())Serial.println(weatherContactSelfTest()?"Weather contact fixtures passed; no RF send":"Weather contact fixtures FAILED");
       else if(strcmp(command,"WXLOCAL")==0) localWeatherTest();
@@ -901,7 +922,7 @@ void paintEntryArea(bool compose){
   while(rows>=1&&!band.createSprite(296,rows))rows/=2;
   if(!rows)return;
   size_t quote=compose&&!composingDirect?reply_tools::prefix(draft.c_str()):0;
-  String text=compose?(quote?draft.substring(quote):draft):(textPurpose==13?String("****************************************************************").substring(0,editText.length()):displayText(editText));
+  String text=compose?(quote?draft.substring(quote):draft):((textPurpose==13||textPurpose==18||textPurpose==19)?String("****************************************************************").substring(0,editText.length()):displayText(editText));
   if(compose&&text.length()>96)text=text.substring(text.length()-96);
   int lines=compose?2:3,lineHeight=pilot_fonts::height(1),start=quote?52:40;
   String split[3];int pos=0;
@@ -1049,7 +1070,7 @@ void upsertContact(const Reply& r,bool live) {
   if(contacts.size()<256)contacts.push_back(c);else contactsTruncated=true;
 }
 bool networkBusy(bool antennaOwner=false) {
-  if(networkAction!=NetworkAction::NONE||pending==Pending::CONTACTS||pending==Pending::STATS||pending==Pending::PROBE||pending==Pending::DISCOVER||pending==Pending::ADVERT||remoteWaiting||nearby.active||antennaSampleActive||(antennaBatch&&!antennaOwner)) {
+  if(adminBusy()||networkAction!=NetworkAction::NONE||pending==Pending::CONTACTS||pending==Pending::STATS||pending==Pending::PROBE||pending==Pending::DISCOVER||pending==Pending::ADVERT||remoteWaiting||nearby.active||antennaSampleActive||(antennaBatch&&!antennaOwner)) {
     networkInfo="A network check is already running";return true;
   }
   return false;
@@ -1171,6 +1192,8 @@ bool handleNetworkReply(const Reply& r) {
 #include "remote_ui.h"
 #include "extras_ui.h"
 #include "alert_ui.h"
+#include "radio_ui.h"
+#include "admin_ui.h"
 
 void processReplies() {
   if(replyOverflow.exchange(false)) {
@@ -1187,6 +1210,8 @@ void processReplies() {
     if(!linkActive)continue;
     observeActivity(r);
     if(r.code==0x83) { lastPoll=millis()-3000;continue; }
+    if(handleRadioReply(r))continue;
+    if(handleAdminReply(r))continue;
     if(handleTerminalReply(r))continue;
     if(handleDelivery(r))continue;
     if(handleDiscoveryReply(r))continue;
@@ -1214,13 +1239,14 @@ void processReplies() {
       continue;
     }
     if(job==Pending::SELF&&r.code==5) {
+      captureRadioSelf(r);
       if(r.length>=3)radioTxPower=int8_t(r.data[2]);
       if(r.length>=36){memcpy(selfPublicKey,r.data+4,32);haveSelfKey=true;}
       wireName="";if(r.length>58)wireName.concat(reinterpret_cast<const char*>(r.data+58),r.length-58);
       if(r.length>=58)radioProfile=String(protocol::read32(r.data+48)/1000.0f,3)+" MHz / "+String(protocol::read32(r.data+52)/1000.0f,2)+" kHz / SF"+String(r.data[56])+" CR4/"+String(r.data[57]);
       pending=Pending::NONE;uint8_t q[]={0x16,3};if(!sendCommand(q,2,Pending::INFO))failLink("Device query failed.");
     } else if(job==Pending::INFO&&r.code==13&&r.length>=4) {
-      firmwareCode=r.data[1];
+      firmwareCode=r.data[1];captureRadioInfo(r);
       // Save a peer only after encrypted connection and MeshCore handshake.
       prefs.putString("radioAddr",activeAddress);prefs.putString("radioName",activeName);prefs.putUChar("radioType",activeAddressType);
       Serial.println("Successful radio identity saved for reconnect");
@@ -1241,7 +1267,7 @@ void processReplies() {
       if(r.length>=50){memcpy(channelKeys[channelLoading],r.data+34,16);haveChannelKey[channelLoading]=true;}
       pending=Pending::NONE;channelLoading++;fetchChannel();
     } else if(job==Pending::SYNC&&(r.code==7||r.code==8||r.code==16||r.code==17||r.code==27)) {
-      pending=Pending::NONE;processMessage(r);lastPoll=millis()-3000;
+      pending=Pending::NONE;if(!handleAdminMessage(r))processMessage(r);lastPoll=millis()-3000;
     } else if(job==Pending::SYNC&&r.code==10) { pending=Pending::NONE;botQueueDrained(); }
     else if(job==Pending::SEND&&(r.code==0||r.code==6)) {
       pending=Pending::NONE;statusLine="Connected";
@@ -1266,7 +1292,8 @@ void processReplies() {
   }
   if(pending!=Pending::NONE&&int32_t(millis()-replyDeadline)>=0) {
     Pending job=pending;pending=Pending::NONE;
-    if(job==Pending::SEND) { statusLine="Not confirmed; check before retry";recordOutgoing(false);if(pendingSend>=0){sends[pendingSend].timedOut=true;updateSendResult(sends[pendingSend].timestamp,field::SendState::UNCONFIRMED);}if(pendingSend<0||!sends[pendingSend].automatic)drawCompose();deliveryFeedback("Send unconfirmed; check before retry",TFT_ORANGE);failLink("Send response timed out; delivery unconfirmed."); }
+    if(handleRadioTimeout(job)) { /* No write is automatically retried. */ }
+    else if(job==Pending::SEND) { statusLine="Not confirmed; check before retry";recordOutgoing(false);if(pendingSend>=0){sends[pendingSend].timedOut=true;updateSendResult(sends[pendingSend].timestamp,field::SendState::UNCONFIRMED);}if(pendingSend<0||!sends[pendingSend].automatic)drawCompose();deliveryFeedback("Send unconfirmed; check before retry",TFT_ORANGE);failLink("Send response timed out; delivery unconfirmed."); }
     else if(job==Pending::BATTERY){batterySupported=false;batteryWanted=false;failLink("Battery response timed out; reconnecting.");}
     else if(job==Pending::SET_CLOCK){statusLine="Local time set; radio update timed out";Serial.println("Radio clock update timed out; local clock retained");}
     else if(job==Pending::MANAGE||job==Pending::VERIFY_CHANNEL){managementResult(false,"Change unconfirmed; reload before retry");failLink("Change unconfirmed. Reconnect and reload.");}
@@ -1276,7 +1303,7 @@ void processReplies() {
 }
 void setup() {
   Serial.begin(115200);delay(300);
-  Serial.printf("Mesh Pilot 0.27.0 / %s\n",PILOT_BOARD);
+  Serial.printf("Mesh Pilot 0.28.0 / %s\n",PILOT_BOARD);
   pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,LOW);
   pinMode(33,OUTPUT);digitalWrite(33,HIGH);
   lcd.init();lcd.setRotation(1);
@@ -1296,7 +1323,7 @@ void setup() {
   fixtureMode=true;
   bool entryCheck=entryDisplaySelfTest(),bandCheck=scrollBandSelfTest();
   Serial.printf("Input repaint fixtures: %s; native chat bands: %s\n",entryCheck?"passed":"FAILED",bandCheck?"passed":"FAILED");
-  bool checksPassed=entryCheck&&bandCheck&&pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&remote_tools::selfTest()&&remoteUiSelfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&receptionRefreshSelfTest()&&extra::selfTest()&&extrasSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&bot_edit::selfTest()&&botUiSelfTest()&&botEditorUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
+  bool checksPassed=entryCheck&&bandCheck&&pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&remote_tools::selfTest()&&remoteUiSelfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&receptionRefreshSelfTest()&&extra::selfTest()&&extrasSelfTest()&&radio_tools::selfTest()&&radioUiSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&bot_edit::selfTest()&&botUiSelfTest()&&botEditorUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
   checksPassed=checksPassed&&lcd.clears()==bootClears;
   fixtureMode=false;
   lcd.suspendOutput(false);
@@ -1356,7 +1383,7 @@ void loop() {
   tickRemoteTools();
   tickInternet();
   tickBot();
-  tickPilot();tickExtras();
+  tickPilot();tickExtras();tickRadioTools();tickAdmin();
   pollMessages();
   bool down=touch.touched();
   if(handleChatDrag(down)){pressed=down;delay(10);return;}
@@ -1365,7 +1392,8 @@ void loop() {
     if(waking){refreshMessageScreen();pressed=down;delay(20);return;}
     int x,y;if(!readButtonPoint(x,y)){pressed=false;delay(5);return;}
     // Never log keypad coordinates: they would reveal the pairing PIN.
-    if(extrasTouch(x,y)) { /* Offline tools and channel alerts. */ }
+    if(radioTouch(x,y)) { /* Radio setup and remote administration. */ }
+    else if(extrasTouch(x,y)) { /* Offline tools and channel alerts. */ }
     else if(pilotTouch(x,y)) { /* Navigation and passive radio views. */ }
     else if(internetTouch(x,y)) { /* Wi-Fi and weather. */ }
     else if(botTouch(x,y)) { /* Per-channel bot controls. */ }

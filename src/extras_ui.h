@@ -52,7 +52,7 @@ void replyArchive(){
   int found=-1;for(size_t i=0;i<contacts.size();i++)if(contacts[i].type==1&&contacts[i].saved&&!memcmp(contacts[i].key,archiveMessage.peer,6)){if(found>=0){found=-2;break;}found=i;}
   if(found<0){lcd.setTextColor(TFT_ORANGE,BG);lcd.drawString("Load/save a unique matching contact first.",12,215,1);return;}nodeSelected=found;openDirectContact();
 }
-const char* const helpTitles[]={"Using Mesh Pilot","What a send result means","Check a connection","Find radio coverage","Channel alerts","Bots and weather","Power and saved data"};
+const char* const helpTitles[]={"Using Mesh Pilot","What a send result means","Check a connection","Find radio coverage","Channel alerts","Bots and weather","Power and saved data","Heltec setup","Repeater management"};
 const char* const helpText[]={
  "Chats lists channels and Inbox. Tools has two pages. Hold a message still for 0.7 seconds, then release for details or Reply. Drag down for older messages. Latest returns to the bottom. Quick text fills a draft; Send is always your choice.",
  "Radio accepted means your Heltec accepted the command. Repeat heard means a relayed copy returned. A DM Radio ACK comes from the recipient radio, not the person. Unconfirmed does not prove failure. Check before sending again.",
@@ -60,9 +60,11 @@ const char* const helpText[]={
  "Tools > Connection > Discover nearby sends once. Saved repeater > Tools offers Health, Neighbours and Trace. Find path can discover a route. A timeout leaves reach unconfirmed. Coverage stores place tests; Antennas compares A/B/A.",
  "Tools > More > Alerts lets you mark specific channels. New incoming messages wake the screen and leave an alert until Seen. Later keeps it pending. Seen is only local; it sends no acknowledgement. Reading a chat alone does not clear the alert.",
  "Tools > Bots > channel controls each bot. Commands has checkboxes and editable aliases/replies. Replies ignore capital letters. Test and other local commands work offline. Weather needs internet or a labelled cache. Own-radio messages do not trigger the bot.",
- "Use a reliable USB supply and cable. Dimming does not stop reception. Pairing, Wi-Fi, drafts and settings survive app updates. The chat holds 80 recent records; History searches the saved journal. A storage error pauses radio message polling to avoid losing more history."
+ "Use a reliable USB supply and cable. Dimming does not stop reception. Pairing, Wi-Fi, drafts and settings survive app updates. The chat holds 80 recent records; History searches the saved journal. A storage error pauses radio message polling to avoid losing more history.",
+ "Tools > More > Heltec reads identity and radio settings. Edit a field then Save. Most values are read back for verification. A Bluetooth PIN cannot be read back. Changing radio parameters can break contact with the mesh; use matching settings.",
+ "Choose a saved repeater > Tools > Manage. Enter its guest or admin password on the CYD. Telemetry and access lists need appropriate permissions. The command library prepares text only. Review and Send once. No reply does not prove a change failed."
 };
-void drawHelp(){screen=Screen::HELP;helpPage=constrain(helpPage,0,6);header(helpTitles[helpPage]);wrapped(helpText[helpPage],12,46,10);smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(216,177,92,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString((String(helpPage+1)+"/7; available without internet").c_str(),12,215,1);}
+void drawHelp(){screen=Screen::HELP;helpPage=constrain(helpPage,0,8);header(helpTitles[helpPage]);wrapped(helpText[helpPage],12,46,10);smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(216,177,92,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString((String(helpPage+1)+"/9; available without internet").c_str(),12,215,1);}
 bool saveExtraText(){
   if(textPurpose==15){archiveQuery=editText;archiveQuery.trim();return true;}if(textPurpose!=14)return false;
   char old[121];memcpy(old,quickTexts[quickSelected],121);memset(quickTexts[quickSelected],0,121);editText.toCharArray(quickTexts[quickSelected],121);
@@ -76,12 +78,12 @@ bool extrasTouch(int x,int y){
   if(screen==Screen::QUICK_DETAIL){if(y>=177&&y<=205){if(x>=12&&x<=104){textPurpose=14;editorReturn=screen;editText=quickTexts[quickSelected];textLimit=120;upperCase=symbols=false;credentialSymbols=0;drawTextEditor();}else if(x>=110&&x<=202){if(!useQuick())drawQuickDetail();}else if(x>=208&&x<=308)drawQuickTexts(quickFromCompose);}return true;}
   if(screen==Screen::ARCHIVE){if(y>=4&&y<=30){if(x>=154&&x<=230){stopArchive();textPurpose=15;editorReturn=screen;editText=archiveQuery;textLimit=24;upperCase=symbols=false;drawTextEditor();}else if(x>=236&&x<=308){archiveFilter=(archiveFilter+1)%4;startArchive();}}else if(x>=12&&x<=308&&y>=43&&y<167&&(y-43)%31<28)openArchiveHit(int(archiveSize)-1-(archivePage*4+(y-43)/31));else if(y>=177&&y<=205){if(x>=12&&x<=80){archivePage--;paintArchive();}else if(x>=84&&x<=152){archivePage++;paintArchive();}else if(x>=216&&x<=308){stopArchive();drawTools();}}return true;}
   if(screen==Screen::ARCHIVE_MESSAGE){if(y>=177&&y<=205){if(x>=12&&x<=66){archiveTextPage--;drawArchiveMessage();}else if(x>=70&&x<=124){archiveTextPage++;drawArchiveMessage();}else if(x>=128&&x<=212)replyArchive();else if(x>=216&&x<=308)drawArchive();}return true;}
-  if(screen==Screen::HELP){if(y>=177&&y<=205){if(x>=12&&x<=80){helpPage=max(0,helpPage-1);drawHelp();}else if(x>=84&&x<=152){helpPage=min(6,helpPage+1);drawHelp();}else if(x>=216&&x<=308)drawTools();}return true;}return false;
+  if(screen==Screen::HELP){if(y>=177&&y<=205){if(x>=12&&x<=80){helpPage=max(0,helpPage-1);drawHelp();}else if(x>=84&&x<=152){helpPage=min(8,helpPage+1);drawHelp();}else if(x>=216&&x<=308)drawTools();}return true;}return false;
 }
 void tickExtras(){scanArchive();tickAlerts();}
 bool extrasSelfTest(){
   if(!fixtureMode||client)return false;Screen old=screen;String before=draft;bool from=quickFromCompose;int selected=quickSelected;loadExtras();quickFromCompose=true;quickSelected=0;draft="";bool ok=useQuick()&&draft==quickDefaults[0]&&screen==Screen::COMPOSE;draft=String('x');for(int i=1;i<120;i++)draft+='x';String full=draft;ok=!useQuick()&&draft==full&&ok;quickFromCompose=false;ok=!useQuick()&&draft==full&&ok;
-  for(helpPage=0;helpPage<7;helpPage++){drawHelp();ok=ok&&screen==Screen::HELP;}helpPage=0;ok=alertUiSelfTest()&&ok;draft=before;quickFromCompose=from;quickSelected=selected;screen=old;return ok;
+  for(helpPage=0;helpPage<9;helpPage++){drawHelp();ok=ok&&screen==Screen::HELP;}helpPage=0;ok=alertUiSelfTest()&&ok;draft=before;quickFromCompose=from;quickSelected=selected;screen=old;return ok;
 }
 bool archiveStorageSelfTest(){
   if(archiveScanning||archiveSize)return false;bool wasMuted=lcd.suspended();lcd.suspendOutput(true);String oldPath=journalPath,oldQuery=archiveQuery,oldRadio=archiveRadio,oldInfo=archiveInfo;uint8_t oldFilter=archiveFilter;Screen oldScreen=screen;

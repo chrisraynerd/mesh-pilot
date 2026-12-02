@@ -16,8 +16,8 @@ bool remoteOwned(const uint8_t* key){return remoteNode()&&!memcmp(contacts[nodeS
 void remoteFooter(const String& text){lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(text.substring(0,49),12,215,1);}
 void drawRemoteMenu(){
   if(!remoteNode()){drawNodes();return;}screen=Screen::REPEATER_TOOLS;header("Repeater tools");
-  smallButton(12,42,296,30,"Health report");smallButton(12,78,296,30,"Neighbours");smallButton(12,114,296,30,"Trace saved route");
-  lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(remoteName().substring(0,45),12,155,1);smallButton(12,183,100,28,"Back");remoteFooter("Opening a tool does not transmit.");
+  smallButton(12,42,296,30,"Health report");smallButton(12,78,296,30,"Neighbours");smallButton(12,114,296,30,"Trace saved route");smallButton(12,150,296,30,"Manage / login / console");
+  lcd.setTextColor(TFT_WHITE,BG);smallButton(12,190,100,28,"Back");lcd.drawString("Opening a tool does not transmit.",12,225,1);
 }
 String remoteSignal(int value){return value<0&&value>=-200?String(value)+" dBm":String("not reported");}
 void drawRemoteHealth(){
@@ -97,7 +97,7 @@ void tickRemoteTools(){
   if(advancedAction!=NetworkAction::NONE&&networkAction==NetworkAction::NONE&&!remoteWaiting){advancedAction=NetworkAction::NONE;remoteInfo=networkResult;refreshRemoteTools();}
 }
 bool remoteToolsTouch(int x,int y){
-  if(screen==Screen::REPEATER_TOOLS){if(x>=12&&x<=308){if(y>=42&&y<=72){healthPage=0;drawRemoteHealth();}else if(y>=78&&y<=108){neighbourOffset=0;drawRemoteNeighbours();}else if(y>=114&&y<=144){tracePage=0;drawRemoteTrace();}else if(x<=112&&y>=183&&y<=211)drawNode();}return true;}
+  if(screen==Screen::REPEATER_TOOLS){if(x>=12&&x<=308){if(y>=42&&y<=72){healthPage=0;drawRemoteHealth();}else if(y>=78&&y<=108){neighbourOffset=0;drawRemoteNeighbours();}else if(y>=114&&y<=144){tracePage=0;drawRemoteTrace();}else if(y>=150&&y<=180)openAdmin();else if(x<=112&&y>=190&&y<=218)drawNode();}return true;}
   if(screen!=Screen::REPEATER_HEALTH&&screen!=Screen::REPEATER_NEIGHBOURS&&screen!=Screen::REPEATER_TRACE)return false;
   if(y>=177&&y<=205){if(x>=216&&x<=308){drawRemoteMenu();return true;}
     if(screen==Screen::REPEATER_HEALTH){if(x>=12&&x<=68){healthPage=(healthPage+2)%3;drawRemoteHealth();}else if(x>=72&&x<=128){healthPage=(healthPage+1)%3;drawRemoteHealth();}else if(x>=132&&x<=212)requestRemoteTool(NetworkAction::STATUS);}

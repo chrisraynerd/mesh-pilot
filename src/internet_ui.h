@@ -60,7 +60,7 @@ void weatherWorker(void* parameter){
 int cachedWeather(const char* query,uint32_t maxAge){for(int i=0;i<4;i++)if(weatherCache[i].used&&!strcmp(query,weatherCache[i].data.query)&&weather::cacheAllowed(nowSeconds(),weatherCache[i].data.epoch,millis()-weatherCache[i].at,maxAge))return i;return -1;}
 String cachedReply(int index){auto& data=weatherCache[index].data;return String(weather::render(data,(nowSeconds()-data.epoch)/60,true).c_str());}
 void deliverWeather(const String& message,bool forBot){
-  if(forBot){weatherWaiting=false;if(botQueued)botReply="[bot] "+message;}
+  if(forBot){weatherWaiting=false;if(botQueued)finishConfiguredWeather(message);}
   else {Serial.printf("Local weather check: %s\n",message.c_str());localWeatherInfo=message;if(screen==Screen::WEATHER_RESULT){header("Weather check / no radio send");wrapped(localWeatherInfo,12,45,11);smallButton(12,177,100,28,"Back");}}
 }
 void cancelBotWeather(){if(weatherWaiting){weatherToken++;weatherWaiting=false;botQueued=false;}}

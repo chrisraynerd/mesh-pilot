@@ -28,6 +28,7 @@
 #include "field_tools.h"
 #include "antenna_tools.h"
 #include "bot_tools.h"
+#include "bot_editor_tools.h"
 #include "weather_tools.h"
 #include "activity_tools.h"
 #include <WiFi.h>
@@ -47,7 +48,7 @@ const char* SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 float ax, bx, cx, ay, by, cy;
 bool calibrated = false;
 bool pressed = false;
-enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION };
+enum class Screen { HOME, RADIOS, PIN, LINK, CHANNELS, CHAT, COMPOSE, INBOX, NETWORK, NODES, NODE, CLOCK, DIRECT_PICK, DIRECT_CHAT, CHANNEL_SLOTS, CHANNEL_EDIT, CONTACT_EDIT, TEXT_EDIT, CONFIRM, SETTINGS, DISCOVERY, NEARBY, NEARBY_DETAIL, ADVERT, RADIO_STATS, SENT_RESULTS, MESSAGE_DETAIL, COVERAGE, COVERAGE_NEW, COVERAGE_TEST, COVERAGE_SIGNAL, ANTENNA_LIST, ANTENNA_SETUP, ANTENNA_PICK, ANTENNA_SESSION, ANTENNA_RUN, ANTENNA_RESULTS, ANTENNA_SAMPLES, ANTENNA_HELP, BOT_CHANNELS, BOT_SETUP, BOT_COMMANDS, BOT_COMMAND_EDIT, WIFI_SETUP, WEATHER_SETTINGS, WEATHER_RESULT, ACTIVITY, ACTIVITY_DETAIL, WATCH, TOOLS, RECEPTION, BOT_REPLY, BOT_PREVIEW };
 Screen screen = Screen::HOME;
 std::vector<NimBLEAdvertisedDevice> radios;
 int selected = -1;
@@ -195,12 +196,14 @@ void botIncoming(const Reply& reply);
 void tickBot();
 void botQueueDrained();
 void saveBotLocation(const String& text);
-void saveBotText(const String& text,bool reply);
+bool saveBotText(const String& text,bool reply);
+void drawBotReplySettings();
 void drawBotCommands();
 void drawBotCommandEdit();
 void botStatus();
 int activeBotCount();
 bool botStorageSelfTest();
+bool botEditorStorageSelfTest();
 void initInternet();
 void tickInternet();
 void drawWifi();
@@ -373,7 +376,7 @@ void button(int x, int y, int w, const char* label) {
 }
 void home() {
   screen=Screen::HOME;
-  header("Mesh Pilot / 0.24.0");
+  header("Mesh Pilot / 0.25.0");
   lcd.drawString("Screen + touch ready",12,48,2);
   lcd.drawString("Heltec stays on MeshCore firmware.",12,72,2);
   lcd.drawString("Turn on your Heltec, then scan.",12,96,2);
@@ -621,6 +624,7 @@ void tickClock() {
       else if(strcmp(command,"WXLOCAL")==0) localWeatherTest();
       else if(strcmp(command,"BOT?")==0)botStatus();
       else if(strcmp(command,"BOTTEST")==0&&pending==Pending::NONE&&!antennaBatch)Serial.println(botStorageSelfTest()?"Bot storage fixtures passed; no RF send":"Bot storage fixtures FAILED");
+      else if(strcmp(command,"BOTEDITTEST")==0&&pending==Pending::NONE&&!antennaBatch)Serial.println(botEditorStorageSelfTest()?"Command editor storage fixtures passed; no RF send":"Command editor storage fixtures FAILED");
       else if(strcmp(command,"CHATPREVIEW")==0&&pending==Pending::NONE&&!antennaBatch)chatPreview();
       else if(strcmp(command,"ANT?")==0)Serial.printf("Antenna status: sessions=%u; batch=%d; sample=%d; storeFailed=%d\n",unsigned(antennaSessions.size()),antennaBatch,antennaSampleActive,antennaFailed);
       else if(strcmp(command,"FIELD?")==0)Serial.printf("Field status: results=%u; tests=%u; capture=%d; resultStoreFailed=%d; coverageStoreFailed=%d; proof=%d\n",unsigned(sendResults.size()),unsigned(coverageTests.size()),coverageCapture,sendResultsFailed,coverageFailed,haveFieldProof);
@@ -1205,7 +1209,7 @@ void processReplies() {
 }
 void setup() {
   Serial.begin(115200);delay(300);
-  Serial.printf("Mesh Pilot 0.24.0 / %s\n",PILOT_BOARD);
+  Serial.printf("Mesh Pilot 0.25.0 / %s\n",PILOT_BOARD);
   pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,LOW);
   pinMode(33,OUTPUT);digitalWrite(33,HIGH);
   lcd.init();lcd.setRotation(1);
@@ -1225,7 +1229,7 @@ void setup() {
   fixtureMode=true;
   bool entryCheck=entryDisplaySelfTest(),bandCheck=scrollBandSelfTest();
   Serial.printf("Input repaint fixtures: %s; native chat bands: %s\n",entryCheck?"passed":"FAILED",bandCheck?"passed":"FAILED");
-  bool checksPassed=entryCheck&&bandCheck&&pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&botUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
+  bool checksPassed=entryCheck&&bandCheck&&pilotUiSelfTest()&&activity::selfTest()&&protocol::selfTest()&&diagnostics::selfTest()&&text_render::selfTest()&&display_tools::selfTest()&&touch_tools::selfTest()&&reply_tools::selfTest()&&channelReplySelfTest()&&clock_tools::selfTest()&&send_tracking::selfTest()&&management::selfTest()&&managementUiSelfTest()&&terminal_tools::selfTest()&&terminalSelfTest()&&draft_tools::selfTest()&&scroll_tools::selfTest()&&scrollUiSelfTest()&&discovery::selfTest()&&discoveryUiSelfTest()&&field::selfTest()&&antenna::selfTest()&&bot::selfTest()&&bot_edit::selfTest()&&botUiSelfTest()&&botEditorUiSelfTest()&&weather::selfTest()&&weatherJsonSelfTest()&&replyQueueSelfTest();
   checksPassed=checksPassed&&lcd.clears()==bootClears;
   fixtureMode=false;
   lcd.suspendOutput(false);

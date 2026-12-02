@@ -94,6 +94,7 @@ void beginTextEdit(int purpose) {
 }
 void returnEditor() {
   if(editorReturn==Screen::WIFI_SETUP){if(textPurpose==13)editText="";drawWifi();}
+  else if(editorReturn==Screen::BOT_REPLY)drawBotReplySettings();
   else if(editorReturn==Screen::BOT_COMMAND_EDIT)drawBotCommandEdit();
   else if(editorReturn==Screen::BOT_SETUP)drawBotSetup();
   else if(editorReturn==Screen::ANTENNA_SETUP)drawAntennaSetup();
@@ -116,11 +117,11 @@ void drawTextEditor() {
   bool hex=textPurpose==2||textPurpose==4;
   for(int row=0;row<3;row++) {
     const char* extra[]={"[]{}<>\\|~^","\"`;:","!@#$%&*()"};
-    String keys=(textPurpose==12||textPurpose==13)&&credentialSymbols==2?extra[row]:hex?hexKeys[row]:symbols?special[row]:normal[row];if(!keys.length())continue;if(upperCase&&!hex&&!symbols)keys.toUpperCase();
+    String keys=(textPurpose==12||textPurpose==13||textPurpose==11)&&credentialSymbols==2?extra[row]:hex?hexKeys[row]:symbols?special[row]:normal[row];if(!keys.length())continue;if(upperCase&&!hex&&!symbols)keys.toUpperCase();
     int width=296/keys.length();for(size_t col=0;col<keys.length();col++){char label[]={keys[col],0};smallButton(12+col*width,83+row*32,width-2,29,label);}
   }
   if(hex){smallButton(12,180,96,30,"Clear");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("0-9 and a-f",122,190,1);}
-  else {smallButton(12,180,46,30,upperCase?"abc":"ABC");smallButton(62,180,46,30,(textPurpose==12||textPurpose==13)?(credentialSymbols==0?"123":credentialSymbols==1?"More":"abc"):symbols?"abc":"123");smallButton(112,180,100,30,"Space");}
+  else {smallButton(12,180,46,30,upperCase?"abc":"ABC");smallButton(62,180,46,30,(textPurpose==12||textPurpose==13||textPurpose==11)?(credentialSymbols==0?"123":credentialSymbols==1?"More":"abc"):symbols?"abc":"123");smallButton(112,180,100,30,"Space");}
   smallButton(216,180,92,30,"Delete");
   }
   if(full){smallButton(12,214,68,23,"Cancel");smallButton(228,214,80,23,"Done");}
@@ -246,11 +247,11 @@ bool managementTouch(int x,int y) {
     if(y>=83&&y<179&&x>=12&&x<308) {
       int row=(y-83)/32;const char* normal[]={"qwertyuiop","asdfghjkl","zxcvbnm.,?"};const char* special[]={"1234567890","!@#$%&*()","-_=+/:;?'"};const char* digits[]={"1234567890","abcdef",""};
       const char* extra[]={"[]{}<>\\|~^","\"`;:","!@#$%&*()"};
-      String keys=(textPurpose==12||textPurpose==13)&&credentialSymbols==2?extra[row]:hex?digits[row]:symbols?special[row]:normal[row];if(upperCase&&!hex&&!symbols)keys.toUpperCase();
+      String keys=(textPurpose==12||textPurpose==13||textPurpose==11)&&credentialSymbols==2?extra[row]:hex?digits[row]:symbols?special[row]:normal[row];if(upperCase&&!hex&&!symbols)keys.toUpperCase();
       if(keys.length()){int width=296/keys.length(),col=(x-12)/width;if(col<int(keys.length())&&(x-12)%width<width-2&&(y-83)%32<29&&editText.length()<textLimit){editText+=keys[col];drawTextEditor();}}
     } else if(y>=180&&y<210) {
       if(x>=12&&x<=58){if(hex)editText="";else upperCase=!upperCase;}
-      else if(x>=62&&x<=108){if(hex)editText="";else if(textPurpose==12||textPurpose==13){credentialSymbols=(credentialSymbols+1)%3;symbols=credentialSymbols!=0;}else symbols=!symbols;}
+      else if(x>=62&&x<=108){if(hex)editText="";else if(textPurpose==12||textPurpose==13||textPurpose==11){credentialSymbols=(credentialSymbols+1)%3;symbols=credentialSymbols!=0;}else symbols=!symbols;}
       else if(x>=112&&x<=212){if(!hex&&editText.length()<textLimit)editText+=' ';}
       else if(x>=216&&x<=308&&editText.length()){size_t pos=editText.length()-1;while(pos&&((uint8_t(editText[pos])&0xc0)==0x80))pos--;editText.remove(pos);}
       drawTextEditor();
@@ -264,7 +265,7 @@ bool managementTouch(int x,int y) {
         else if(textPurpose==5)coveragePlace=editText;
         else if(textPurpose==9)saveBotLocation(editText);
         else if(textPurpose==12||textPurpose==13)saveWifiText(editText,textPurpose==13);
-        else if(textPurpose==10||textPurpose==11)saveBotText(editText,textPurpose==11);
+        else if(textPurpose==10||textPurpose==11){if(!saveBotText(editText,textPurpose==11)){lcd.fillRect(84,214,140,24,BG);lcd.setTextColor(TFT_ORANGE,BG);lcd.drawString(botInfo.substring(0,23),86,220,1);return true;}}
         else if(textPurpose>=6&&textPurpose<=8){char* dest=textPurpose==6?antennaDraft.place:textPurpose==7?antennaDraft.nameA:antennaDraft.nameB;size_t length=textPurpose==6?24:16;memset(dest,0,length+1);memcpy(dest,editText.c_str(),min(length,size_t(editText.length())));}
         else editContactKey=editText;
         returnEditor();

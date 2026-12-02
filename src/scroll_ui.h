@@ -15,7 +15,7 @@ scroll_tools::DetailHold chatDetailHold;
 
 bool messageScreen(){return screen==Screen::CHAT||screen==Screen::DIRECT_CHAT||screen==Screen::INBOX;}
 void releaseChatCanvas(){if(chatCanvasReady){chatCanvas.deleteSprite();chatCanvasReady=false;}chatCanvasAttempted=false;chatGesture=false;}
-void chatButtons(){smallButton(12,177,140,27,chatPosition.newMessages?"New messages v":"Latest v");smallButton(156,177,68,27,screen==Screen::INBOX?"Channels":"Write");smallButton(228,177,80,27,"Back");}
+void chatButtons(){smallButton(12,177,140,27,chatPosition.newMessages?"New messages":"Latest");smallButton(156,177,68,27,screen==Screen::INBOX?"Channels":"Write");smallButton(228,177,80,27,"Back");}
 String bubbleBody(String body){
   const char* labels[]={"[smile]","[heart]","[thumbs up]","[check]","[warning]","[SOS]","[hand]","[wave]","[cat]","[laugh]"};
   for(int i=0;i<10;i++){char marker[2]={char(128+i),0};body.replace(labels[i],marker);}return body;

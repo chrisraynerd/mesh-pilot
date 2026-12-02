@@ -20,14 +20,15 @@ bool readBotSettings(const String& path,BotChannel* output,BotChannel* scratch=n
   if(!r.finish())return false;
   if(!v5)for(int i=0;i<40;i++)if(!strcmp(loaded[i].test,"test")&&!bot::overlap("testing",loaded[i].words[0])&&!bot::overlap("testing",loaded[i].words[1]))strcpy(loaded[i].test,"test,testing");memcpy(output,loaded,sizeof(BotChannel)*40);return true;
 }
-void resetBotLink(){cancelBotWeather();botDrained=false;botQueued=false;botReply="";}
+#include "bot_editor.h"
+void resetBotLink(){cancelBotWeather();botDrained=false;botQueued=false;botReply="";botQueuedTemplate="";botQueuedValues={};}
 void loadBot(){
   resetBotLink();if(botRadio==activeAddress)return;
-  botRadio=activeAddress;botLimits=bot::Limits{};memset(botEnabled,0,sizeof(botEnabled));for(auto& c:botChannels)c=BotChannel{};
+  commandConfigSlot=-1;commandConfigRadio="";botRadio=activeAddress;botLimits=bot::Limits{};memset(botEnabled,0,sizeof(botEnabled));for(auto& c:botChannels)c=BotChannel{};
   botSaveFailed=false;if(LittleFS.exists(fieldPath(".bot"))&&!readBotSettings(fieldPath(".bot"),botChannels))botSaveFailed=true;
 }
 bool botChannelValid(int slot){return slot>=0&&slot<maxChannels&&channels[slot].length()&&haveChannelKey[slot]&&!memcmp(botChannels[slot].key,channelKeys[slot],16);}
-bool saveBotSettings(){botSaveFailed=!writeBotSettings(fieldPath(".bot"));if(botSaveFailed){memset(botEnabled,0,sizeof(botEnabled));botInfo="Settings not saved; bots paused.";}return !botSaveFailed;}
+bool saveBotSettings(){if(fixtureMode||!client)return true;botSaveFailed=!writeBotSettings(fieldPath(".bot"));if(botSaveFailed){memset(botEnabled,0,sizeof(botEnabled));botInfo="Settings not saved; bots paused.";}return !botSaveFailed;}
 void saveBotLocation(const String& text){
   stopEditedBot();
   String value=text;value.trim();memset(botChannels[botSelected].place,0,25);value.substring(0,24).toCharArray(botChannels[botSelected].place,25);
@@ -43,8 +44,8 @@ void botIncoming(const Reply& reply){
   protocol::MessageView view;if(!protocol::message(reply.data,reply.length,view)||view.direct||view.channel>=40)return;
   int slot=view.channel;if(!botEnabled[slot]||!botChannelValid(slot))return;
   bot::Trigger trigger;if(!bot::parseAny(reply.data,reply.length,trigger)||trigger.sender==wireName.c_str())return;
-  auto& config=botChannels[slot];int kind=bot::command(trigger,config.flags,config.test,config.words[0],config.words[1]);std::string weatherPlace;
-  if(kind<0&&(config.flags&16)&&weather::query(bot::normalized(trigger.body),weatherPlace))kind=4;
+  if(!loadCommandConfig(slot))return;
+  auto& config=botChannels[slot];std::string weatherPlace;int kind=configuredCommand(slot,trigger,weatherPlace);
   if(kind<0)return;
   if(botLimits.duplicate(trigger.identity,slot)){botNotice(slot,"Repeat copy ignored (same radio message)");return;}
   uint32_t wait=botLimits.remaining(millis(),slot,config.interval);
@@ -55,13 +56,14 @@ void botIncoming(const Reply& reply){
   botReply+=trigger.hops<0?"; hops unknown":trigger.hops==0?"; direct (0 hops)":"; "+String(trigger.hops)+" hop"+(trigger.hops==1?"":"s");
   botReply+=trigger.hasSnr?"; last-hop SNR "+String(trigger.snr/4.0f,2)+" dB":"; SNR unavailable";
   botReply+=". RX only.";
-  }else if(kind==1){botReply="[bot] Commands:";for(int i=0;i<=10;i++)if(config.flags&(1u<<i)){String aliases=i==0?config.test:i==2?config.words[0]:i==3?config.words[1]:bot::fixedAliases(i);int comma=aliases.indexOf(',');botReply+=" "+(comma<0?aliases:aliases.substring(0,comma));}}
+  }else if(kind==1){botReply="[bot] Commands:";for(int i=0;i<=10;i++)if(config.flags&(1u<<i)){String aliases=effectiveAlias(slot,i);int comma=aliases.indexOf(',');String word=comma<0?aliases:aliases.substring(0,comma);if(botReply.length()+word.length()+1>120)break;botReply+=" "+word;}}
   else if(kind==2||kind==3)botReply="[bot] "+String(config.replies[kind-2]);
   else if(kind==5)botReply="[bot] pong";
   else if(kind==6)botReply="[bot] ping";
   else if(kind==7||kind==8){botReply="[bot] Last Heltec battery: ";botReply+=haveBattery?String(batteryMv/1000.0f,2)+" V":"unavailable";if(kind==7)botReply+="; display uptime "+String(uint32_t(esp_timer_get_time()/60000000ULL))+" min. Repeater reach unconfirmed.";}
   else if(kind==9)botReply="[bot] Display uptime: "+String(uint32_t(esp_timer_get_time()/60000000ULL))+" min (since CYD restart).";
-  else if(kind==10)botReply="[bot] Mesh Pilot 0.24.0 / CYD + MeshCore companion.";
+  else if(kind==10)botReply="[bot] Mesh Pilot 0.25.0 / CYD + MeshCore companion.";
+  if(!configuredReply(slot,kind,trigger,kind==4?String(""):botReply.substring(6),botReply)){botNotice(slot,botInfo);return;}
   botQueuedChannel=slot;botQueued=true;botDue=millis()+(config.interval==0?250+(esp_random()%501):3000+(esp_random()%5001));botExpires=millis()+(kind==4?45000:30000);
   if(kind==4){botReply="";requestWeather(weatherPlace.empty()?String(config.place):String(weatherPlace.c_str()),true);}
   botNotice(slot,"Reply waiting for a free radio.");Serial.println("Bot trigger matched; one bounded reply scheduled");
@@ -92,13 +94,13 @@ void botCheckbox(int x,int y,int width,const String& label,bool checked){
   if(checked){lcd.drawLine(x+10,y+14,x+14,y+19,TFT_GREEN);lcd.drawLine(x+14,y+19,x+22,y+8,TFT_GREEN);}
 }
 const char* botCommandName(int i){static const char* names[]={"Reception test","Help / commands","Info / custom reply 1","Custom reply 2","Weather","Ping -> pong","Pong -> ping","Status","Battery","Uptime","Version"};return names[i];}
-String selectedBotKeyword(){auto& c=botChannels[botSelected];return botCommandSelected==0?String(c.test):botCommandSelected==2||botCommandSelected==3?String(c.words[botCommandSelected-2]):String(bot::fixedAliases(botCommandSelected));}
+String selectedBotKeyword(){return effectiveAlias(botSelected,botCommandSelected);}
 void stopEditedBot(){if(botQueued&&botQueuedChannel==botSelected){cancelBotWeather();botQueued=false;}botInfo="Saved. Channel bot remains "+String(botEnabled[botSelected]?"on.":"off.");}
-bool toggleBotCommand(int kind){auto& c=botChannels[botSelected];uint16_t flag=1u<<kind;
+bool toggleBotCommand(int kind){if(!loadCommandConfig(botSelected))return false;auto& c=botChannels[botSelected];uint16_t flag=1u<<kind;
   if(!(c.flags&flag)){
-    if((kind==2||kind==3)&&(!c.words[kind-2][0]||!c.replies[kind-2][0])){botInfo="Set trigger words and a reply first.";return false;}
-    const char* aliases=kind==0?c.test:kind==2||kind==3?c.words[kind-2]:bot::fixedAliases(kind);
-    for(int i=0;i<=10;i++)if(i!=kind&&(c.flags&(1u<<i))){const char* other=i==0?c.test:i==2||i==3?c.words[i-2]:bot::fixedAliases(i);if(bot::overlap(aliases,other)){botInfo="Trigger already used by another command.";return false;}}
+    if((kind==2||kind==3)&&(!effectiveAlias(botSelected,kind)[0]||(!commandConfig.commands[kind].reply[0]&&!c.replies[kind-2][0]))){botInfo="Set trigger words and a reply first.";return false;}
+    const char* aliases=effectiveAlias(botSelected,kind);
+    for(int i=0;i<=10;i++)if(i!=kind&&(c.flags&(1u<<i))){const char* other=effectiveAlias(botSelected,i);if(bot::overlap(aliases,other)){botInfo="Trigger already used by another command.";return false;}}
   }
   c.flags^=flag;stopEditedBot();return saveBotSettings();
 }
@@ -108,12 +110,12 @@ void drawBotChannels(){
   smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(228,177,80,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(botInfo.length()?botInfo.substring(0,49):"Tick channel on/off. Tap name for settings.",12,215,1);
 }
 void drawBotSetup(){
-  screen=Screen::BOT_SETUP;header(("Bot: "+channels[botSelected]).substring(0,22).c_str());smallButton(220,4,88,26,"Commands");
-  smallButton(12,42,296,30,("Location: "+String(botChannels[botSelected].place)).c_str());
-  botCheckbox(12,80,296,"     Enable this channel bot",botEnabled[botSelected]);
-  smallButton(12,120,296,30,("Reply interval: "+String(botChannels[botSelected].interval?String(botChannels[botSelected].interval)+" seconds":"Off / fast testing")).c_str());
-  lcd.setTextColor(TFT_WHITE,BG);lcd.drawString("Choose commands using their checkboxes.",12,157,1);
-  smallButton(12,177,100,28,"Back");lcd.setTextColor(botSaveFailed?TFT_ORANGE:TFT_WHITE,BG);lcd.drawString(botInfo.length()?botInfo.substring(0,49):"Editing commands keeps this switch unchanged.",12,215,1);
+  screen=Screen::BOT_SETUP;header(("Bot: "+channels[botSelected]).substring(0,30).c_str());
+  smallButton(12,42,296,28,("Location: "+String(botChannels[botSelected].place)).c_str());
+  botCheckbox(12,76,296,"     Enable this channel bot",botEnabled[botSelected]);
+  smallButton(12,110,296,28,("Reply interval: "+String(botChannels[botSelected].interval?String(botChannels[botSelected].interval)+" seconds":"Off / fast testing")).c_str());
+  smallButton(12,144,296,30,"Commands");
+  smallButton(12,183,100,28,"Back");lcd.setTextColor(botSaveFailed?TFT_ORANGE:TFT_WHITE,BG);lcd.drawString(botInfo.length()?botInfo.substring(0,49):"Editing commands keeps this switch unchanged.",12,220,1);
 }
 void drawBotCommands(){
   screen=Screen::BOT_COMMANDS;header(("Commands "+String(botCommandPage+1)+"/3").c_str());auto& c=botChannels[botSelected];
@@ -121,42 +123,55 @@ void drawBotCommands(){
   smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(228,177,80,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(botInfo.length()?botInfo.substring(0,49):"Tick to enable. Tap name for triggers / details.",12,215,1);
 }
 void drawBotCommandEdit(){
+  if(!loadCommandConfig(botSelected))botInfo="Settings unreadable; bot paused.";
   screen=Screen::BOT_COMMAND_EDIT;header(botCommandName(botCommandSelected));auto& c=botChannels[botSelected];
   botCheckbox(12,42,296,"     Enable this command",c.flags&(1u<<botCommandSelected));
   smallButton(12,78,296,28,("Triggers: "+selectedBotKeyword()).c_str());
-  if(botCommandSelected==2||botCommandSelected==3){smallButton(12,114,296,28,"Edit reply");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(String(c.replies[botCommandSelected-2]).substring(0,49),12,150,1);}
-  else{lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(botCommandSelected==0?"Replies with this message's reception details.":botCommandSelected==1?"Lists enabled commands for this channel.":botCommandSelected==7?"Local status; does not confirm repeater reach.":botCommandSelected==8?"Last Heltec battery reading, if available.":botCommandSelected==9?"Time since the CYD display last restarted.":botCommandSelected==10?"Installed Mesh Pilot firmware version.":botCommandSelected==5?"Replies: [bot] pong":"Replies: [bot] ping",12,125,1);}
-  smallButton(12,177,100,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(botInfo.length()?botInfo.substring(0,49):"Any case. Optional ! prefix. Comma = aliases.",12,215,1);
+  smallButton(12,114,296,28,"Reply settings");
+  lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(botCommandSelected==4?"Uses internet; optional place after the trigger.":"Any case; optional !; commas separate triggers.",12,151,1);
+  smallButton(12,177,92,28,"Back");smallButton(110,177,92,28,"Preview");smallButton(208,177,100,28,"Defaults");
+  lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(botInfo.substring(0,49),12,215,1);
 }
-void saveBotText(const String& text,bool reply){
-  auto& c=botChannels[botSelected];String value=text;value.trim();if(botCommandSelected!=0&&botCommandSelected!=2&&botCommandSelected!=3)return;
-  if(!reply){value.toLowerCase();value.replace(", ",",");value.replace(" ,",",");if(!bot::aliases(value.c_str())){botInfo="Use comma-separated words, up to 16 chars.";return;}
-    for(int i=0;i<=10;i++)if(i!=botCommandSelected){const char* other=i==0?c.test:i==2||i==3?c.words[i-2]:bot::fixedAliases(i);if(bot::overlap(value.c_str(),other)){botInfo="An alias is already used by another command.";return;}}
-  }else if(!value.length()){botInfo="Reply cannot be blank.";return;}
-  char* dest=reply?c.replies[botCommandSelected-2]:botCommandSelected==0?c.test:c.words[botCommandSelected-2];value.toCharArray(dest,reply?101:17);stopEditedBot();saveBotSettings();
+bool saveBotText(const String& text,bool reply){
+  if(!loadCommandConfig(botSelected))return false;String value=text;value.trim();
+  if(!reply){value.toLowerCase();value.replace(", ",",");value.replace(" ,",",");if(!aliasAvailable(botSelected,botCommandSelected,value))return false;}
+  else if(!bot_edit::validTemplate(value.c_str(),botCommandSelected==4)){botInfo=botCommandSelected==4?"Keep {weather}; check template words.":"Check {variable} names; reply cannot be blank.";return false;}
+  auto& entry=commandConfig.commands[botCommandSelected];auto old=entry;
+  value.toCharArray(reply?entry.reply:entry.aliases,reply?101:49);
+  if(!saveCommandConfig()){entry=old;return false;}stopEditedBot();return true;
+}
+void resetSelectedCommand(){
+  if(!loadCommandConfig(botSelected))return;
+  if(int32_t(commandResetUntil-millis())<=0){commandResetUntil=millis()+8000;botInfo="Tap Defaults again to reset this command.";drawBotCommandEdit();return;}
+  commandResetUntil=0;String aliases=bot_edit::factoryAliases(botCommandSelected);if(!aliases.length())aliases="custom2";
+  if(!aliasAvailable(botSelected,botCommandSelected,aliases)){drawBotCommandEdit();return;}
+  auto& entry=commandConfig.commands[botCommandSelected];auto old=entry;entry={};aliases.toCharArray(entry.aliases,49);
+  if(botCommandSelected==2||botCommandSelected==3)strcpy(entry.reply,bot_edit::example(botCommandSelected));
+  if(saveCommandConfig()){stopEditedBot();botInfo="Triggers/reply reset; enable switch unchanged.";}else entry=old;drawBotCommandEdit();
 }
 bool botCommandTouch(int x,int y){
-  auto& c=botChannels[botSelected];bool custom=botCommandSelected==2||botCommandSelected==3;
   if(x>=12&&x<=308&&y>=42&&y<=70){toggleBotCommand(botCommandSelected);drawBotCommandEdit();}
-  else if(x>=12&&x<=308&&((y>=78&&y<=106&&(botCommandSelected==0||custom))||(y>=114&&y<=142&&custom))){bool reply=y>=114;textPurpose=reply?11:10;editorReturn=Screen::BOT_COMMAND_EDIT;editText=reply?String(c.replies[botCommandSelected-2]):selectedBotKeyword();textLimit=reply?100:16;upperCase=symbols=false;drawTextEditor();}
-  else if(x>=12&&x<=112&&y>=177&&y<=205)drawBotCommands();return true;
+  else if(x>=12&&x<=308&&y>=78&&y<=106){textPurpose=10;editorReturn=Screen::BOT_COMMAND_EDIT;editText=selectedBotKeyword();textLimit=48;upperCase=symbols=false;credentialSymbols=0;drawTextEditor();}
+  else if(x>=12&&x<=308&&y>=114&&y<=142)drawBotReplySettings();
+  else if(y>=177&&y<=205){if(x>=12&&x<=104)drawBotCommands();else if(x>=110&&x<=202)previewCommand();else if(x>=208&&x<=308)resetSelectedCommand();}return true;
 }
 void toggleChannelBot(){
   if(botEnabled[botSelected]){if(botQueued&&botQueuedChannel==botSelected){cancelBotWeather();botQueued=false;}botEnabled[botSelected]=false;botInfo="Off. Already-sent replies cannot be recalled.";}
-  else if(ready&&haveChannelKey[botSelected]&&!storageBlocked){memcpy(botChannels[botSelected].key,channelKeys[botSelected],16);if(saveBotSettings()){botEnabled[botSelected]=true;resetBotLink();lastPoll=millis()-3000;botInfo="On after old messages finish loading.";}}
+  else if(ready&&haveChannelKey[botSelected]&&!storageBlocked){if(!loadCommandConfig(botSelected))return;memcpy(botChannels[botSelected].key,channelKeys[botSelected],16);if(saveBotSettings()){botEnabled[botSelected]=true;resetBotLink();lastPoll=millis()-3000;botInfo="On after old messages finish loading.";}}
   else botInfo="Connect the radio and check storage first.";
 }
 bool botTouch(int x,int y){
+  if(botEditorTouch(x,y))return true;
   if(screen==Screen::BOT_CHANNELS){auto list=activeChannels();if(x>=12&&x<=308&&y>=42&&y<170&&(y-42)%32<28){int item=botPage*4+(y-42)/32;if(item<int(list.size())){botSelected=list[item];botInfo="";if(x<=52){toggleChannelBot();drawBotChannels();}else drawBotSetup();}}
     else if(y>=177&&y<=205){if(x>=12&&x<=80){botPage--;drawBotChannels();}else if(x>=84&&x<=152){botPage++;drawBotChannels();}else if(x>=228&&x<=308)drawSettings();}return true;}
-  if(screen==Screen::BOT_COMMANDS){if(x>=12&&x<=308&&y>=42&&y<170&&(y-42)%32<28){int kind=botCommandPage*4+(y-42)/32;if(kind<=10){botCommandSelected=kind;if(x<=52){toggleBotCommand(kind);drawBotCommands();}else if(x>=58){if(kind==4)drawWeatherSettings();else drawBotCommandEdit();}}}
+  if(screen==Screen::BOT_COMMANDS){if(x>=12&&x<=308&&y>=42&&y<170&&(y-42)%32<28){int kind=botCommandPage*4+(y-42)/32;if(kind<=10){botCommandSelected=kind;commandResetUntil=0;if(x<=52){toggleBotCommand(kind);drawBotCommands();}else if(x>=58){drawBotCommandEdit();}}}
     else if(y>=177&&y<=205){if(x>=12&&x<=80){botCommandPage=max(0,botCommandPage-1);drawBotCommands();}else if(x>=84&&x<=152){botCommandPage=min(2,botCommandPage+1);drawBotCommands();}else if(x>=228&&x<=308)drawBotSetup();}return true;}
   if(screen==Screen::BOT_COMMAND_EDIT)return botCommandTouch(x,y);if(screen!=Screen::BOT_SETUP)return false;
-  if(x>=220&&x<=308&&y>=4&&y<=30){drawBotCommands();return true;}
-  if(x>=12&&x<=308&&y>=42&&y<=72){textPurpose=9;editorReturn=Screen::BOT_SETUP;editText=botChannels[botSelected].place;textLimit=24;upperCase=symbols=false;drawTextEditor();}
-  else if(x>=12&&x<=308&&y>=80&&y<=112){toggleChannelBot();drawBotSetup();
-  }else if(x>=12&&x<=308&&y>=120&&y<=150){const uint8_t options[]={0,5,10,15,30,60};auto& interval=botChannels[botSelected].interval;for(size_t i=0;i<6;i++)if(interval==options[i]){interval=options[(i+1)%6];break;}if(saveBotSettings())botInfo="Interval saved; applies to new requests.";drawBotSetup();}
-  else if(x>=12&&x<=112&&y>=177&&y<=205)drawBotChannels();return true;
+  if(x>=12&&x<=308&&y>=42&&y<=70){textPurpose=9;editorReturn=Screen::BOT_SETUP;editText=botChannels[botSelected].place;textLimit=24;upperCase=symbols=false;drawTextEditor();}
+  else if(x>=12&&x<=308&&y>=76&&y<=104){toggleChannelBot();drawBotSetup();
+  }else if(x>=12&&x<=308&&y>=110&&y<=138){const uint8_t options[]={0,5,10,15,30,60};auto& interval=botChannels[botSelected].interval;for(size_t i=0;i<6;i++)if(interval==options[i]){interval=options[(i+1)%6];break;}if(saveBotSettings())botInfo="Interval saved; applies to new requests.";drawBotSetup();}
+  else if(x>=12&&x<=308&&y>=144&&y<=174)drawBotCommands();
+  else if(x>=12&&x<=112&&y>=183&&y<=211)drawBotChannels();return true;
 }
 int activeBotCount(){int count=0;for(int i=0;i<40;i++)if(botEnabled[i]&&botChannelValid(i))count++;return count;}
 void botStatus(){int count=activeBotCount();Serial.printf("Bot status: enabledChannels=%d; drained=%d; queued=%d; settingsFailed=%d; attempts=%u\n",count,botDrained,botQueued,botSaveFailed,botLimits.count);}
@@ -238,4 +253,27 @@ bool botUiSelfTest(){
   memset(botEnabled,0,sizeof(botEnabled));botLimits=bot::Limits{};resetBotLink();botInfo="";
   int originalPurpose=textPurpose;String originalEdit=editText;textPurpose=9;editText="Ramsbottom";drawTextEditor();ok=ok&&screen==Screen::TEXT_EDIT;
   textPurpose=originalPurpose;editText=originalEdit;draft=originalDraft;screen=originalScreen;fixtureMode=originalFixture;return ok;
+}
+
+bool botEditorUiSelfTest(){
+  if(!fixtureMode||client)return false;
+  Screen oldScreen=screen;String oldInfo=botInfo;int oldSelected=botSelected,oldCommand=botCommandSelected;
+  botSelected=0;botCommandSelected=5;botChannels[0]=BotChannel{};botEnabled[0]=true;commandConfig={};commandConfigSlot=0;
+  bool ok=saveBotText("PING,probe",false)&&selectedBotKeyword()=="ping,probe"&&botEnabled[0];
+  bot::Trigger trigger;trigger.body="!PROBE";botChannels[0].flags=1u<<5;std::string argument;
+  ok=configuredCommand(0,trigger,argument)==5&&ok;
+  ok=!saveBotText("test",false)&&selectedBotKeyword()=="ping,probe"&&ok;
+  ok=saveBotText("Hello {sender} in {location}",true)&&ok;
+  trigger.sender="Alex";String reply;ok=configuredReply(0,5,trigger,"pong",reply)&&reply=="[bot] Hello Alex in Ramsbottom"&&ok;
+  ok=!saveBotText("{typo}",true)&&ok;
+  previewCommand();ok=screen==Screen::BOT_PREVIEW&&!botQueued&&botPreview.indexOf("Ramsbottom")>=0&&ok;
+  botCommandSelected=4;botChannels[0].flags=16;
+  ok=saveBotText("wx,weather,forecast",false)&&!saveBotText("Sunny",true)&&saveBotText("My WX: {weather}",true)&&ok;
+  trigger.body="!FORECAST Ramsbottom";ok=configuredCommand(0,trigger,argument)==4&&argument=="ramsbottom"&&ok;
+  configuredReply(0,4,trigger,"",reply);finishConfiguredWeather("CACHED example. Open-Meteo");ok=botReply=="[bot] My WX: CACHED example. Open-Meteo"&&ok;
+  drawBotCommandEdit();ok=screen==Screen::BOT_COMMAND_EDIT&&botCommandTouch(40,125)&&screen==Screen::BOT_REPLY&&ok;
+  drawBotSetup();ok=botTouch(40,156)&&screen==Screen::BOT_COMMANDS&&ok;
+  loadCommandConfig(1);ok=!commandConfig.commands[4].aliases[0]&&ok;
+  commandConfig={};commandConfigSlot=-1;commandConfigRadio="";commandConfigFailed=false;botQueuedTemplate="";botQueuedValues={};botReply=botPreview="";
+  botChannels[0]=BotChannel{};botEnabled[0]=false;botSelected=oldSelected;botCommandSelected=oldCommand;botInfo=oldInfo;screen=oldScreen;return ok;
 }

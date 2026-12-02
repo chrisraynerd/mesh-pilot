@@ -2,7 +2,7 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.24.0**.
+Current development version: **0.25.0**.
 
 See [quoted channel replies](#quoted-channel-replies-021) and
 [current bot controls and commands](#checkbox-bots-and-command-aliases-020).
@@ -1186,3 +1186,65 @@ saved Bluetooth bond, with all 256 contacts loaded. The reference comparison
 uses bounded 32-row windows to fit this board's internal RAM. The user confirmed
 steady typing and clearer text after installation. Updates were
 app-only; no calibration, pairing, Wi-Fi or journal erase was performed.
+
+
+## Consistent bot command editor (0.25)
+
+**Tools > Bots > channel name > Commands > command name** opens the same editor
+for every command, including Weather. The checkbox enables it; **Triggers**
+changes its aliases; **Reply settings** opens the reply editor and channel-place
+setting; **Preview** shows an example without internet or radio activity.
+**Defaults** requires a second tap within eight seconds, resets only that
+command's trigger/reply wording, and retains its enable switch.
+
+Trigger lists allow 48 characters in total, with individual words up to 16
+characters, separated by commas. Commands ignore case and accept one optional
+`!` prefix. Duplicate words and aliases belonging to another command are rejected.
+Weather accepts a place after any of its configured aliases, such as
+`forecast Ramsbottom`; editing its aliases does not change the data source.
+
+Replies can contain `{location}`, `{sender}`, `{hops}`, `{snr}`, `{battery}`,
+`{uptime}`, `{version}`, `{commands}` and `{default}`. The last inserts that
+command's automatic report. Weather templates must retain `{weather}` or
+`{default}` so the report still includes source, observation time, cache labels
+and errors. Unknown or unclosed variables are rejected. Plain replies such as
+`pong` need no variables. The template editor's **123 > More** keyboard provides
+braces. Location is shared by the commands on that channel.
+
+Templates are at most 100 characters. A complete expanded reply, including its
+`[bot] ` prefix, must fit 120 bytes. Oversized local-command replies are not sent;
+Weather falls back to its complete normal report if extra wording would overflow.
+Previews use labelled example reception/weather data, not a real observation.
+They do not change the channel's enable switch or dispatch a transmission.
+
+Existing MPB1-MPB5 channel bot settings still load in their original format.
+New command overrides live in separate bounded, checksummed files per radio and
+channel, tied to a fingerprint of that channel's key. Only one channel's override
+set is cached in RAM, avoiding forty large template arrays on a board without
+PSRAM. Writes use a temporary file and rename. Read/save errors pause the affected
+channel rather than transmitting with uncertain settings. Old custom replies,
+intervals, Wi-Fi preferences, calibration and pairing are not erased. Editing
+cancels only that channel's unsent queued reply. Bot channel masters retain the
+existing session-only behaviour: they start off after a complete restart.
+
+Boot fixtures exercise renamed triggers, collisions, template expansion,
+weather preservation, channel isolation and the shared reply/preview screens.
+The new host test covers aliases, whole-command matching, variable validation,
+nonrecursive expansion and payload limits. **BOTEDITTEST** performs isolated
+on-device command-file round-trip, key-binding and corruption checks, without
+reading out private settings or sending RF traffic. Existing **BOTTEST** still
+checks the MPB1-MPB5 readers and saved intervals.
+
+The conversation scroll button now reads **Latest**; while reading older text,
+new arrivals change it to **New messages**.
+
+
+### 0.25 device validation
+
+The ESP32-035 update was installed app-only with its flash hash verified. Startup
+checks passed, including the editor's trigger/template/preview fixtures. Isolated
+new command-file binding, round-trip and corruption checks passed, as did the
+existing MPB1-MPB5 migration checks. The user confirmed that editing and preview
+work. Commands has also moved from the header to a full-width row in the channel
+bot options, alongside Location, Enable and Reply interval; its navigation is
+covered by a startup fixture. No automated RF test messages were transmitted.

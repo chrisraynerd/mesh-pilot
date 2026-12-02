@@ -15,9 +15,9 @@ Bluetooth pairing and reconnects automatically while **Auto link** is on.
   automatic-link controls. **Clock** sets UTC time offline.
 
 In a conversation, hold the stylus on the text and drag **down for older**
-messages or **up toward newer** messages. **Latest v** jumps to the bottom.
+messages or **up toward newer** messages. **Latest** jumps to the bottom.
 New messages follow automatically only while you are at the bottom; otherwise
-**New messages v** lets you jump down when ready. Write and Back stay fixed.
+**New messages** lets you jump down when ready. Write and Back stay fixed.
 There is no need to press Older/Newer buttons.
 
 Numbers beside channels and people indicate unread messages. While the screen
@@ -161,3 +161,15 @@ A repeated copy does not confirm that a particular person received it.
 Version 0.24 improves text clarity on the 3.5-inch display. Typing updates the
 text area while leaving the keyboard still; changing ABC/123 redraws the keys.
 Startup shows Starting while checks run, then connects to the saved radio.
+
+
+To edit any bot command, go to **Tools > Bots > channel name > Commands** and
+tap the command's name. **Triggers** edits comma-separated words. **Reply
+settings > Edit reply template** edits the response. **Preview** shows an example
+and sends nothing. The same controls now apply to Test, Ping, Weather and the
+other commands. **Defaults** takes two taps to reset the selected wording.
+
+A reception reply could say `Seen in {location}, {hops} hops, SNR {snr} dB`.
+Weather replies must include `{weather}` or `{default}` to retain the actual
+report. In the editor, tap **123**, then **More**, for `{` and `}`. Channel place
+sets the common default location for that channel's commands.

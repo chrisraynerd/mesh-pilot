@@ -22,4 +22,5 @@ secrets*
 *.antenna
 
 *.bot
+*.botcmd*
 *.rf

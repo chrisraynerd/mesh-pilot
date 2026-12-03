@@ -1,16 +1,18 @@
 #pragma once
 // Offline conveniences. Reading saved records never dequeues the radio or sends.
-char quickTexts[8][121];int quickPage=0,quickSelected=0;bool quickFromCompose=false,quickFailed=false;String quickInfo;
+std::unique_ptr<char[][121]> quickTexts;int quickPage=0,quickSelected=0;bool quickFromCompose=false,quickFailed=false;String quickInfo;
 int helpPage=0;
 const char* const quickDefaults[]={"I'm safe.","Please contact me.","I'm on my way.","I've arrived.","Please confirm you received this.","I need assistance. Please reply.","Meet at the agreed location.","I will check in again later."};
-bool writeQuick(const String& path){FieldWriter w(path,"MPQ1",8);for(auto& q:quickTexts)w.put(reinterpret_cast<const uint8_t*>(q),121);return w.finish();}
-bool readQuick(const String& path,char (&out)[8][121]){FieldReader r(path,"MPQ1",8,980);char temp[8][121]{};if(r.count!=8)r.ok=false;for(auto& q:temp){r.get(reinterpret_cast<uint8_t*>(q),121);if(!extra::phrase(q))r.ok=false;}if(!r.finish())return false;memcpy(out,temp,sizeof(temp));return true;}
-void loadExtras(){for(int i=0;i<8;i++){memset(quickTexts[i],0,121);strncpy(quickTexts[i],quickDefaults[i],120);}quickFailed=false;quickInfo="";if(storageReady&&LittleFS.exists(fieldPath(".quick")))quickFailed=!readQuick(fieldPath(".quick"),quickTexts);}
-void drawQuickTexts(bool fromCompose){quickFromCompose=fromCompose;screen=Screen::QUICK_TEXTS;header(fromCompose?"Add quick text":"Saved quick texts");quickPage=constrain(quickPage,0,1);for(int row=0;row<4;row++){int i=quickPage*4+row;smallButton(12,42+row*32,296,28,(String(i+1)+": "+String(quickTexts[i])).c_str());}smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(216,177,92,28,"Back");lcd.setTextColor(quickFailed?TFT_ORANGE:TFT_WHITE,BG);lcd.drawString(quickFailed?"Saved phrases unreadable; defaults shown.":"Choose a phrase. Nothing sends automatically.",12,215,1);}
-void drawQuickDetail(){screen=Screen::QUICK_DETAIL;header(("Quick text "+String(quickSelected+1)).c_str());wrapped(quickTexts[quickSelected],12,48,7);smallButton(12,177,92,28,"Edit");smallButton(110,177,92,28,"Use");smallButton(208,177,100,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(quickInfo.length()?quickInfo.substring(0,49):"Use adds to your draft; you still press Send.",12,215,1);}
-bool useQuick(){std::string next;if(!quickFromCompose){quickInfo="Open Write > Quick to choose a recipient first.";return false;}if(!extra::append(draft.c_str(),quickTexts[quickSelected],next)){quickInfo="Not enough room; shorten your draft first.";return false;}draft=next.c_str();drawCompose();return true;}
+bool writeQuick(const String& path){FieldWriter w(path,"MPQ1",8);if(!quickTexts)return false;for(int i=0;i<8;i++)w.put(reinterpret_cast<const uint8_t*>(quickTexts[i]),121);return w.finish();}
+bool readQuick(const String& path,char (*out)[121]){if(!out)return false;FieldReader r(path,"MPQ1",8,980);char temp[8][121]{};if(r.count!=8)r.ok=false;for(auto& q:temp){r.get(reinterpret_cast<uint8_t*>(q),121);if(!extra::phrase(q))r.ok=false;}if(!r.finish())return false;memcpy(out,temp,sizeof(temp));return true;}
+void loadExtras(){quickTexts.reset();quickFailed=false;quickInfo="";}
+bool ensureQuick(){if(quickTexts)return true;quickTexts.reset(new(std::nothrow) char[8][121]{});if(!quickTexts){quickInfo="Low memory; close and retry shortly.";return false;}for(int i=0;i<8;i++)strncpy(quickTexts[i],quickDefaults[i],120);if(storageReady&&LittleFS.exists(fieldPath(".quick")))quickFailed=!readQuick(fieldPath(".quick"),quickTexts.get());return true;}
+
+void drawQuickTexts(bool fromCompose){quickFromCompose=fromCompose;bool have=ensureQuick();screen=Screen::QUICK_TEXTS;header(fromCompose?"Add quick text":"Saved quick texts");quickPage=constrain(quickPage,0,1);for(int row=0;have&&row<4;row++){int i=quickPage*4+row;smallButton(12,42+row*32,296,28,(String(i+1)+": "+String(quickTexts[i])).c_str());}smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(216,177,92,28,"Back");lcd.setTextColor(quickFailed?TFT_ORANGE:TFT_WHITE,BG);lcd.drawString(!have?quickInfo:quickFailed?String("Saved phrases unreadable; defaults shown."):String("Choose a phrase. Nothing sends automatically."),12,215,1);}
+void drawQuickDetail(){if(!ensureQuick()){drawQuickTexts(quickFromCompose);return;}screen=Screen::QUICK_DETAIL;header(("Quick text "+String(quickSelected+1)).c_str());wrapped(quickTexts[quickSelected],12,48,7);smallButton(12,177,92,28,"Edit");smallButton(110,177,92,28,"Use");smallButton(208,177,100,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString(quickInfo.length()?quickInfo.substring(0,49):"Use adds to your draft; you still press Send.",12,215,1);}
+bool useQuick(){if(!ensureQuick())return false;std::string next;if(!quickFromCompose){quickInfo="Open Write > Quick to choose a recipient first.";return false;}if(!extra::append(draft.c_str(),quickTexts[quickSelected],next)){quickInfo="Not enough room; shorten your draft first.";return false;}draft=next.c_str();drawCompose();return true;}
 struct ArchiveHit {uint32_t offset=0,time=0;uint8_t channel=255;bool direct=false,outgoing=false;char preview[49]{};};
-ArchiveHit archiveHits[24];uint8_t archiveSize=0,archiveFilter=0;int archivePage=0,archiveSelected=-1,archiveTextPage=0;
+std::unique_ptr<ArchiveHit[]> archiveHits;uint8_t archiveSize=0,archiveFilter=0;int archivePage=0,archiveSelected=-1,archiveTextPage=0;
 File archiveFile;uint32_t archiveEnd=0,archiveMatched=0,archiveByChannel[40]{},archivePaintAt=0;bool archiveScanning=false;
 String archiveQuery,archiveRadio,archiveInfo;ChatMessage archiveMessage;uint32_t archiveMessageOffset=0;
 void stopArchive(){if(archiveFile)archiveFile.close();archiveScanning=false;}
@@ -24,7 +26,7 @@ void paintArchive(bool force=false){
 }
 const char* archiveFilterName(){return archiveFilter==1?"Channels":archiveFilter==2?"DMs":archiveFilter==3?"This ch":"All";}
 void drawArchive(){screen=Screen::ARCHIVE;header("History");smallButton(154,4,76,26,"Search");smallButton(236,4,72,26,archiveFilterName());smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(216,177,92,28,"Back");paintArchive(true);}
-void startArchive(){stopArchive();archiveSize=0;archivePage=0;archiveMatched=0;memset(archiveByChannel,0,sizeof(archiveByChannel));archiveInfo="";archiveRadio=activeAddress;archiveFile=storageReady?LittleFS.open(journalPath,"r"):File();if(archiveFile){archiveEnd=archiveFile.size();archiveScanning=true;}else archiveInfo="No saved journal for this radio.";drawArchive();}
+void startArchive(){stopArchive();archiveSize=0;if(!archiveHits)archiveHits.reset(new(std::nothrow) ArchiveHit[24]);if(!archiveHits){archiveInfo="Low memory; retry after the weather lookup.";archiveMatched=0;drawArchive();return;}archivePage=0;archiveMatched=0;memset(archiveByChannel,0,sizeof(archiveByChannel));archiveInfo="";archiveRadio=activeAddress;archiveFile=storageReady?LittleFS.open(journalPath,"r"):File();if(archiveFile){archiveEnd=archiveFile.size();archiveScanning=true;}else archiveInfo="No saved journal for this radio.";drawArchive();}
 void scanArchive(){
   if(!archiveScanning)return;if(activeAddress!=archiveRadio||screen!=Screen::ARCHIVE){stopArchive();return;}
   for(int step=0;step<8&&archiveScanning;step++){
@@ -67,7 +69,7 @@ const char* const helpText[]={
 void drawHelp(){screen=Screen::HELP;helpPage=constrain(helpPage,0,8);header(helpTitles[helpPage]);wrapped(helpText[helpPage],12,46,10);smallButton(12,177,68,28,"Prev");smallButton(84,177,68,28,"Next");smallButton(216,177,92,28,"Back");lcd.setTextColor(TFT_WHITE,BG);lcd.drawString((String(helpPage+1)+"/9; available without internet").c_str(),12,215,1);}
 bool saveExtraText(){
   if(textPurpose==15){archiveQuery=editText;archiveQuery.trim();return true;}if(textPurpose!=14)return false;
-  char old[121];memcpy(old,quickTexts[quickSelected],121);memset(quickTexts[quickSelected],0,121);editText.toCharArray(quickTexts[quickSelected],121);
+  if(!ensureQuick())return false;char old[121];memcpy(old,quickTexts[quickSelected],121);memset(quickTexts[quickSelected],0,121);editText.toCharArray(quickTexts[quickSelected],121);
   bool ok=fixtureMode||writeQuick(fieldPath(".quick"));quickFailed=!ok;if(!ok){memcpy(quickTexts[quickSelected],old,121);lcd.setTextColor(TFT_ORANGE,BG);lcd.drawString("Not saved; check storage.",85,219,1);}return ok;
 }
 void returnExtraEditor(){if(editorReturn==Screen::ARCHIVE)startArchive();else drawQuickDetail();}
@@ -80,7 +82,12 @@ bool extrasTouch(int x,int y){
   if(screen==Screen::ARCHIVE_MESSAGE){if(y>=177&&y<=205){if(x>=12&&x<=66){archiveTextPage--;drawArchiveMessage();}else if(x>=70&&x<=124){archiveTextPage++;drawArchiveMessage();}else if(x>=128&&x<=212)replyArchive();else if(x>=216&&x<=308)drawArchive();}return true;}
   if(screen==Screen::HELP){if(y>=177&&y<=205){if(x>=12&&x<=80){helpPage=max(0,helpPage-1);drawHelp();}else if(x>=84&&x<=152){helpPage=min(8,helpPage+1);drawHelp();}else if(x>=216&&x<=308)drawTools();}return true;}return false;
 }
-void tickExtras(){scanArchive();tickAlerts();}
+void releaseExtraBuffers(){
+  bool quick=screen==Screen::QUICK_TEXTS||screen==Screen::QUICK_DETAIL||(screen==Screen::TEXT_EDIT&&editorReturn==Screen::QUICK_DETAIL);
+  bool history=screen==Screen::ARCHIVE||screen==Screen::ARCHIVE_MESSAGE||(screen==Screen::TEXT_EDIT&&editorReturn==Screen::ARCHIVE);
+  if(!quick)quickTexts.reset();if(!history&&!archiveScanning){archiveHits.reset();archiveSize=0;archiveMatched=0;}
+}
+void tickExtras(){scanArchive();tickAlerts();if(!fixtureMode)releaseExtraBuffers();}
 bool extrasSelfTest(){
   if(!fixtureMode||client)return false;Screen old=screen;String before=draft;bool from=quickFromCompose;int selected=quickSelected;loadExtras();quickFromCompose=true;quickSelected=0;draft="";bool ok=useQuick()&&draft==quickDefaults[0]&&screen==Screen::COMPOSE;draft=String('x');for(int i=1;i<120;i++)draft+='x';String full=draft;ok=!useQuick()&&draft==full&&ok;quickFromCompose=false;ok=!useQuick()&&draft==full&&ok;
   for(helpPage=0;helpPage<9;helpPage++){drawHelp();ok=ok&&screen==Screen::HELP;}helpPage=0;ok=alertUiSelfTest()&&ok;draft=before;quickFromCompose=from;quickSelected=selected;screen=old;return ok;
@@ -98,7 +105,8 @@ bool archiveStorageSelfTest(){
   stopArchive();LittleFS.remove(journalPath);journalPath=oldPath;archiveQuery=oldQuery;archiveRadio=oldRadio;archiveInfo=oldInfo;archiveFilter=oldFilter;archiveSize=0;archiveMatched=0;archivePage=0;screen=oldScreen;lcd.suspendOutput(wasMuted);return ok;
 }
 bool extrasStorageSelfTest(){
-  if(!storageReady||archiveScanning||archiveSize||weatherBusyForDiagnostics())return false;char saved[8][121];memcpy(saved,quickTexts,sizeof(saved));String oldPath=journalPath;journalPath="/meshpilot-offline-fixture.log";
-  for(int i=0;i<8;i++){memset(quickTexts[i],0,121);memset(quickTexts[i],'A'+i,120);}bool ok=writeQuick(fieldPath(".quick"));memset(quickTexts,0,sizeof(quickTexts));ok=readQuick(fieldPath(".quick"),quickTexts)&&ok;for(int i=0;i<8;i++)ok=quickTexts[i][119]=='A'+i&&ok;
-  File f=LittleFS.open(fieldPath(".quick"),"r+");if(f){f.seek(9);f.write(uint8_t(0));f.close();}else ok=false;ok=!readQuick(fieldPath(".quick"),quickTexts)&&ok;LittleFS.remove(fieldPath(".quick"));memcpy(quickTexts,saved,sizeof(saved));journalPath=oldPath;return alertStorageSelfTest()&&archiveStorageSelfTest()&&ok;
+  if(!ensureQuick())return false;
+  if(!storageReady||archiveScanning||archiveSize||weatherBusyForDiagnostics())return false;char saved[8][121];memcpy(saved,quickTexts.get(),sizeof(saved));String oldPath=journalPath;journalPath="/meshpilot-offline-fixture.log";
+  for(int i=0;i<8;i++){memset(quickTexts[i],0,121);memset(quickTexts[i],'A'+i,120);}bool ok=writeQuick(fieldPath(".quick"));memset(quickTexts.get(),0,8*121);ok=readQuick(fieldPath(".quick"),quickTexts.get())&&ok;for(int i=0;i<8;i++)ok=quickTexts[i][119]=='A'+i&&ok;
+  File f=LittleFS.open(fieldPath(".quick"),"r+");if(f){f.seek(9);f.write(uint8_t(0));f.close();}else ok=false;ok=!readQuick(fieldPath(".quick"),quickTexts.get())&&ok;LittleFS.remove(fieldPath(".quick"));memcpy(quickTexts.get(),saved,sizeof(saved));journalPath=oldPath;return alertStorageSelfTest()&&archiveStorageSelfTest()&&ok;
 }

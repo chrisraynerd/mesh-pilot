@@ -2,7 +2,7 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.28.0**.
+Current development version: **0.28.1**.
 
 For current menus, bot persistence and repeater tools, use [the user guide](QUICK-START.md).
 The versioned sections below are a historical development record.
@@ -307,7 +307,7 @@ query reported ready=1, 121 contacts and Heltec battery **3999 mV**. Five messag
 in the current local history were counted unread. Display interaction, dim/wake
 feel and real-world notification use still need human review.
 
-## Current scope
+## Scope at the early standalone checkpoint (historical)
 
 Mesh Pilot is a usable standalone messaging client, not full phone-app parity.
 Maps/GPS UI, room-server login/conversations, camera-based QR import and advanced
@@ -1404,3 +1404,36 @@ readings, setter layouts, invalid PINs, fake login/CLI replies, target isolation
 and navigation without invoking the RF dispatcher. Live configuration writes
 and repeater login require manual review; automatic device verification reads
 settings without changing them.
+
+
+## Weather memory headroom (0.28.1)
+
+Quick-text and archive-hit caches allocate on demand and release on leaving their
+screens. During an uncached HTTPS weather request, contacts and the chat RAM
+cache temporarily yield memory. Original message bytes already reside in the
+journal; polling continues to save incoming frames there. Incoming sequence and
+unread counters continue, channel alerts still observe arrivals, and the cache
+reconstructs after the request. A separately retained frame protects a failed
+journal write during the pause. An active draft is kept and Send asks the user
+to try shortly rather than silently queuing a deferred transmission. Chat scroll
+anchors are restored when the same conversation remains open.
+
+The weather worker uses an 8 KB stack and a pinned ESP_SSLClient/BearSSL client
+with one shared full-size TLS record buffer. TLS 1.2, certificate-chain, hostname
+and clock validation stay enabled. Only the two Open-Meteo hosts are accepted;
+redirects and compressed responses are rejected. A bounded HTTP decoder handles
+fixed-length, chunked and connection-close JSON responses up to 4 KB. The
+WXHISTORYTEST fixture uses invented channel/direct records, an arrival during
+parking and an unsaved frame to check restoration without RF transmissions.
+
+Validation on the 3.5-inch CYD: boot and storage fixtures passed, settings were
+read from the paired Heltec without writes, and a fresh Ramsbottom weather lookup
+completed with all 256 contacts loaded. Bluetooth stayed linked; contacts, unread
+counts and history returned after the lookup. The measured weather task stack
+headroom was 1,336 bytes. Both display targets built successfully.
+
+Remaining larger additions include maps/GPS UI, room-server conversations,
+QR/configuration import/export, SD/browser archive access, network-wide internet
+feeds and a phone-handoff mode. These are separate future work; the current
+release's messaging, offline tools and management controls do not require an
+internet feed.

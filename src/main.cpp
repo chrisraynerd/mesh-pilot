@@ -35,8 +35,8 @@
 #include "extra_tools.h"
 #include "radio_tools.h"
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
-#include <HTTPClient.h>
+#include <ESP_SSLClient.h>
+#include "weather_http.h"
 #include <ArduinoJson.h>
 #include <sys/time.h>
 #include <esp_heap_caps.h>
@@ -102,6 +102,9 @@ bool terminalSelfTest();
 NimBLEClient* client = nullptr;
 NimBLERemoteCharacteristic* commandChar = nullptr;
 struct Reply { uint8_t code; uint16_t length; uint8_t data[256]; };
+bool messagesParked=false,weatherHistoryReplay=false,haveWeatherUnsaved=false;
+Reply weatherUnsaved{};
+uint16_t parkedUnreadChannels[40]{},parkedUnreadDirect=0;
 struct RadioPacket {uint16_t length;uint8_t code;};
 QueueHandle_t replies;
 uint8_t waitingFor = 0;
@@ -199,6 +202,7 @@ void startArchive();
 void drawHelp();
 void drawAlertChannels();
 void loadExtras();
+void releaseExtraBuffers();
 void loadAlerts();
 void observeAlert(const uint8_t* p,size_t n,uint32_t sequence,uint32_t offset);
 void alertBoundary(uint8_t slot);
@@ -264,6 +268,7 @@ uint32_t contactRevision=0;
 bool parkWeatherContacts();
 void restoreWeatherContacts();
 bool weatherContactSelfTest();
+bool weatherMessageSelfTest();
 bool weatherBusyForDiagnostics();
 Reply parkedAdverts[4];uint8_t parkedAdvertCount=0;
 void replayParkedAdverts();
@@ -429,7 +434,7 @@ void button(int x, int y, int w, const char* label) {
 }
 void home() {
   screen=Screen::HOME;
-  header("Mesh Pilot / 0.28.0");
+  header("Mesh Pilot / 0.28.1");
   lcd.drawString("Screen + touch ready",12,48,2);
   lcd.drawString("Heltec stays on MeshCore firmware.",12,72,2);
   lcd.drawString("Turn on your Heltec, then scan.",12,96,2);
@@ -676,6 +681,7 @@ void tickClock() {
       else if(strcmp(command,"RADIOREAD")==0&&ready)requestRadioRead();
       else if(strcmp(command,"NET?")==0)internetStatus();
       else if(strcmp(command,"WXSTORETEST")==0&&pending==Pending::NONE&&!weatherBusyForDiagnostics())Serial.println(weatherContactSelfTest()?"Weather contact fixtures passed; no RF send":"Weather contact fixtures FAILED");
+      else if(strcmp(command,"WXHISTORYTEST")==0&&ready&&pending==Pending::NONE&&!weatherBusyForDiagnostics()&&!adminBusy())Serial.println(weatherMessageSelfTest()?"Weather history parking fixtures passed; no RF send":"Weather history parking fixtures FAILED");
       else if(strcmp(command,"WXLOCAL")==0) localWeatherTest();
       else if(strcmp(command,"BOT?")==0)botStatus();
       else if(strcmp(command,"BOTTEST")==0&&pending==Pending::NONE&&!antennaBatch)Serial.println(botStorageSelfTest()?"Bot storage fixtures passed; no RF send":"Bot storage fixtures FAILED");
@@ -707,13 +713,14 @@ String packetRawText(const uint8_t* p,size_t n){
   size_t length=0;while(length<n&&p[length])length++;String text;text.concat(reinterpret_cast<const char*>(p),length);return text;
 }
 void remember(uint8_t ch,bool dm,const String& text,uint32_t timestamp,const uint8_t* peer=nullptr,bool outgoing=false) {
+  if(messagesParked){if(!outgoing){incomingSequence++;if(dm)parkedUnreadDirect++;else if(ch<40)parkedUnreadChannels[ch]++;}return;}
   if(messages.size()>=80) messages.erase(messages.begin());
   messages.push_back({ch,dm,text,timestamp,{},outgoing,outgoing?0:++incomingSequence});
   if(peer)memcpy(messages.back().peer,peer,6);
 }
 void decodeHistory(const uint8_t* p,size_t n) {
   if(n==2&&p[0]==0xf4&&p[1]<40) {
-    journalBoundary[p[1]]=journalRecordOffset;alertBoundary(p[1]);
+    journalBoundary[p[1]]=journalRecordOffset;if(!weatherHistoryReplay)alertBoundary(p[1]);
     messages.erase(std::remove_if(messages.begin(),messages.end(),[&](const ChatMessage& m){return !m.direct&&m.channel==p[1];}),messages.end());return;
   }
   if((n>=6&&(p[0]==0xf0||p[0]==0xf1))||(n>=11&&(p[0]==0xf2||p[0]==0xf3)))lastOutgoingTimestamp=max(lastOutgoingTimestamp,protocol::read32(p+(p[0]>=0xf2?7:2)));
@@ -736,7 +743,7 @@ bool savePacket(const uint8_t* p,size_t n) {
   return ok;
 }
 void loadHistory() {
-  stopArchive();messages.clear();incomingSequence=0;storageBlocked=false;memset(journalBoundary,0,sizeof(journalBoundary));
+  messagesParked=false;haveWeatherUnsaved=false;stopArchive();messages.clear();incomingSequence=0;storageBlocked=false;memset(journalBoundary,0,sizeof(journalBoundary));
   String id=activeAddress;id.replace(":","");
   journalPath="/"+id+".log";loadReadState();loadFieldData();loadAntenna();loadBot();loadReception();loadExtras();loadAlerts();
   if(!storageReady) { storageBlocked=true;return; }
@@ -955,6 +962,7 @@ void drawCompose() {
   drawnAt=lcd.clears();oldTitle=title;oldQuote=quoted;oldUpper=upperCase;oldSymbols=symbols;paintFooter();
 }
 void refreshMessageScreen() {
+  if(messagesParked)return;
   if(messageScreen())historyBody(screen!=Screen::CHAT);else if(screen==Screen::CHANNELS)paintChannels();
   // Reception and wake refresh content without clearing the screen or releasing its canvas.
 }
@@ -964,6 +972,7 @@ void pollMessages() {
   if(!sendCommand(&q,1,Pending::SYNC))failLink("Message request failed.");
 }
 void refreshIncomingMessages(const Reply& reply){
+  if(messagesParked){noteTimelineIncoming(reply);paintFooter();return;}
   noteTimelineIncoming(reply);
   protocol::MessageView view;bool relevant=false;
   if(protocol::message(reply.data,reply.length,view)){
@@ -982,7 +991,7 @@ void refreshIncomingMessages(const Reply& reply){
 void processMessage(const Reply& reply) {
   // The radio dequeues a message on SYNC. Persist each full frame before asking
   // for another, including unknown/datagram types so they are not discarded.
-  bool saved=savePacket(reply.data,reply.length);
+  bool saved=savePacket(reply.data,reply.length);if(!saved&&messagesParked){weatherUnsaved=reply;haveWeatherUnsaved=true;}
   decodeHistory(reply.data,reply.length);observeAlert(reply.data,reply.length,incomingSequence,saved?journalRecordOffset:0xffffffffu);
   statusLine=saved?"New message saved":"Storage error; reception paused";
   if(saved)botIncoming(reply);
@@ -999,6 +1008,7 @@ void recordOutgoing(bool confirmed) {
 }
 
 void sendDraft() {
+  if(messagesParked){statusLine="Weather lookup; draft kept. Try Send shortly.";paintFooter();return;}
   if(!draft.length())return;
   if(!composingDirect&&reply_tools::prefix(draft.c_str())&&!reply_tools::hasBody(draft.c_str())){statusLine="Write a reply first";drawCompose();return;}
   if(pending!=Pending::NONE) { statusLine="Radio busy; tap Send again";drawCompose();return; }
@@ -1303,7 +1313,7 @@ void processReplies() {
 }
 void setup() {
   Serial.begin(115200);delay(300);
-  Serial.printf("Mesh Pilot 0.28.0 / %s\n",PILOT_BOARD);
+  Serial.printf("Mesh Pilot 0.28.1 / %s\n",PILOT_BOARD);
   pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,LOW);
   pinMode(33,OUTPUT);digitalWrite(33,HIGH);
   lcd.init();lcd.setRotation(1);

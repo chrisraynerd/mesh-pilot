@@ -140,14 +140,15 @@ void buildTimeline(bool inbox){
   if(reset){chatPosition.reset(height);chatGesture=false;}else{int anchor=0;if(anchorId)for(const auto& b:timelineBubbles)if(b.id==anchorId){anchor=b.top+within;break;}chatPosition.resize(height,anchor);}
   timelineKey=key;resetChatView=false;
 }
-void refreshChatDelivery(){if(messageScreen()){buildTimeline(screen!=Screen::CHAT);paintTimeline();}}
-void historyBody(bool inbox){buildTimeline(inbox);paintTimeline();chatButtons();paintFooter();}
-void jumpToLatest(){chatPosition.latest();paintTimeline();chatButtons();statusLine="Connected";paintFooter();}
+void refreshChatDelivery(){if(!messagesParked&&messageScreen()){buildTimeline(screen!=Screen::CHAT);paintTimeline();}}
+void historyBody(bool inbox){if(messagesParked){lcd.setTextColor(TFT_WHITE,BG);wrapped("Secure weather lookup in progress. Saved chat returns shortly; reception continues.",12,59,6);chatButtons();paintFooter();return;}buildTimeline(inbox);paintTimeline();chatButtons();paintFooter();}
+void jumpToLatest(){if(messagesParked)return;chatPosition.latest();paintTimeline();chatButtons();statusLine="Connected";paintFooter();}
 void noteTimelineIncoming(const Reply& reply){
   if(!messageScreen()||chatPosition.following)return;protocol::MessageView view;if(!protocol::message(reply.data,reply.length,view))return;
   bool relevant=screen==Screen::CHAT?!view.direct&&view.channel==currentChannel:view.direct&&(screen==Screen::INBOX||!memcmp(reply.data+(reply.code==16?4:1),directPeer,6));if(relevant)chatPosition.newMessages=true;
 }
 bool handleChatDrag(bool down) {
+  if(messagesParked)return false;
   if(!messageScreen()){chatGesture=false;return false;}
   if(displayDimmed)return false;
   if(!down) {

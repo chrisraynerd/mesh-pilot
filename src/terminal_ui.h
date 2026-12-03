@@ -3,7 +3,7 @@ uint32_t readForPeer(const uint8_t* key) {
   for(auto& peer:readPeers)if(!memcmp(peer.key,key,6))return peer.sequence;return 0;
 }
 int channelUnread(uint8_t channel) {
-  if(channel>=40)return 0;int count=0;
+  if(channel>=40)return 0;if(messagesParked)return parkedUnreadChannels[channel];int count=0;
   for(auto& m:messages)if(!m.direct&&!m.outgoing&&m.channel==channel&&m.sequence>channelRead[channel])count++;
   return count;
 }
@@ -13,6 +13,7 @@ int peerUnread(const uint8_t* key) {
   return count;
 }
 int directUnread() {
+  if(messagesParked)return parkedUnreadDirect;
   int count=0;for(auto& m:messages)if(m.direct&&!m.outgoing&&m.sequence>readForPeer(m.peer))count++;return count;
 }
 int allUnread() {

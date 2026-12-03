@@ -31,6 +31,8 @@ jobs:
         run: |
           c++ -std=c++11 -I src tests/weather_rules.cpp -o /tmp/mesh-pilot-weather-check
           /tmp/mesh-pilot-weather-check
+          c++ -std=c++11 -I src tests/weather_http.cpp -o /tmp/mesh-pilot-http-check
+          /tmp/mesh-pilot-http-check
       - name: Check editable bot commands and templates
         run: |
           c++ -std=c++11 -I src tests/bot_editor_rules.cpp -o /tmp/mesh-pilot-bot-editor-check

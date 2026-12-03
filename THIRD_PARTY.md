@@ -18,6 +18,8 @@ No WADAMESH source is used. Mesh Pilot is an independent project and is not an
 official MeshCore product.
 
 - ArduinoJson 6.21.5: https://github.com/bblanchon/ArduinoJson (MIT).
+- ESP_SSLClient (commit pinned in platformio.ini) and its bundled BearSSL:
+  https://github.com/mobizt/ESP_SSLClient (MIT; included components retain their notices).
 - ISRG root certificates from https://letsencrypt.org/certs/gen-y/root-ye.pem and
   https://letsencrypt.org/certs/gen-y/root-yr.pem, embedded for HTTPS verification.
 - Weather data: Open-Meteo, https://open-meteo.com/ (attribution in replies).

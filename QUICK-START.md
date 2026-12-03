@@ -1,6 +1,6 @@
 # Mesh Pilot user guide
 
-Current for **0.28.0**. Mesh Pilot uses the display for reading, typing and tools;
+Current for **0.28.1**. Mesh Pilot uses the display for reading, typing and tools;
 your Heltec provides the MeshCore radio. Internet is optional. Messaging,
 contacts, channels, discovery, coverage tests and offline bots work without it.
 Weather needs internet or an explicitly labelled cached report.
@@ -336,3 +336,11 @@ the review screen and cleared after radio acceptance. Actual remote output is
 shown as received, rather than automatically claiming a setting was applied.
 Live login, permissions and writes need review with a reachable repeater you
 are authorised to manage.
+
+
+During an uncached secure weather request, the display temporarily releases its
+chat RAM cache as well as contacts. Incoming messages continue saving to the
+journal and channel alerts continue. Chat returns after the lookup. Drafts are
+kept; if you tap Send during that short pause, it asks you to try again shortly
+rather than transmitting later without another tap. This does not affect normal
+offline operation or weather answers served from cache.

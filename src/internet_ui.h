@@ -32,17 +32,25 @@ bool parseWeather(const String& body,weather::Data& data,uint32_t now){
   return weather::valid(data)&&data.epoch<=now+1800&&now<=data.epoch+5400;
 }
 bool weatherHttp(const String& url,String& body,char* error){
-  WiFiClientSecure secure;secure.setCACert(url.startsWith("https://geocoding-api.open-meteo.com/")?WEATHER_CA_YR:WEATHER_CA_YE);secure.setHandshakeTimeout(6);secure.setTimeout(3);
-  HTTPClient http;http.useHTTP10(true);http.setReuse(false);http.setConnectTimeout(4000);http.setTimeout(3000);
-  if(!http.begin(secure,url)){strcpy(error,"Secure weather setup failed");return false;}
-  int status=http.GET();if(status!=200){strcpy(error,status<0?"Secure weather connection failed":"Weather service unavailable");http.end();return false;}
-  int length=http.getSize();if(length>4096){strcpy(error,"Weather response too large");http.end();return false;}
-  bool ok=body.reserve(4096);WiFiClient* stream=http.getStreamPtr();uint32_t started=millis();int received=0;
-  while(ok&&(http.connected()||stream->available())&&(length<0||received<length)){
-    if(millis()-started>=8000){ok=false;break;}
-    int available=stream->available();if(available){char bytes[128];int n=stream->readBytes(bytes,min(available,128));if(n<=0||received+n>4096){ok=false;break;}body.concat(bytes,n);received+=n;}else vTaskDelay(pdMS_TO_TICKS(10));
+  const char* host=nullptr;const char* ca=nullptr;
+  if(url.startsWith("https://geocoding-api.open-meteo.com/")){host="geocoding-api.open-meteo.com";ca=WEATHER_CA_YR;}
+  else if(url.startsWith("https://api.open-meteo.com/")){host="api.open-meteo.com";ca=WEATHER_CA_YE;}
+  if(!host||url.indexOf('\r')>=0||url.indexOf('\n')>=0){strcpy(error,"Weather host not allowed");return false;}
+  WiFiClient transport;ESP_SSLClient secure;secure.setClient(&transport);secure.setDebugLevel(0);
+  secure.setCACert(ca);secure.setX509Time(uint32_t(time(nullptr)));secure.setSSLVersion(BR_TLS12,BR_TLS12);
+  // A single full-size record buffer supports servers without TLS fragment
+  // negotiation. Sequential HTTP requests can safely share it for both ways.
+  secure.setBufferSizes(16384,512);secure.setHandshakeTimeout(8);secure.setTimeout(4);
+  if(!secure.connect(host,443,4000)){strcpy(error,"Secure weather connection failed");return false;}
+  String request="GET "+url.substring(8+strlen(host))+" HTTP/1.0\r\nHost: "+host+"\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n";
+  if(secure.write(reinterpret_cast<const uint8_t*>(request.c_str()),request.length())!=request.length()){secure.stop();strcpy(error,"Weather request incomplete");return false;}
+  secure.flush();request="";weather_http::Response response;uint32_t started=millis();
+  while(!response.done()&&!response.failed()&&millis()-started<8000){
+    int available=secure.available();if(available>0){uint8_t bytes[128];int n=secure.read(bytes,min(available,128));if(n<=0)break;for(int i=0;i<n;i++)response.feed(bytes[i]);}
+    else if(!secure.connected())break;else vTaskDelay(pdMS_TO_TICKS(10));
   }
-  ok=ok&&received>0&&(length<0||received==length);http.end();if(!ok)strcpy(error,"Weather response incomplete");return ok;
+  bool timedOut=millis()-started>=8000;bool ok=!timedOut&&response.eof();secure.stop();
+  if(ok){body=response.body.c_str();ok=body.length()==response.body.size();}if(!ok)strcpy(error,"Weather response incomplete or unsupported");return ok;
 }
 void weatherWorker(void* parameter){
   WeatherJob job=*static_cast<WeatherJob*>(parameter);delete static_cast<WeatherJob*>(parameter);
@@ -81,17 +89,36 @@ bool readWeatherContacts(const String& path,std::deque<diagnostics::Contact>& ou
     c.saved=bytes[148]&1;c.seen=bytes[148]&2;c.routeStale=bytes[148]&4;c.seenAt=protocol::read32(bytes+149);output.push_back(c);}
   return reader.finish();
 }
+String parkedMessageRadio,parkedMessagePath,parkedChatKey;uint64_t parkedChatAnchor=0;int parkedChatWithin=0;bool parkedChatFollowing=true;
+void parkWeatherMessages(){
+  if(messagesParked)return;for(int i=0;i<40;i++)parkedUnreadChannels[i]=channelUnread(i);parkedUnreadDirect=directUnread();
+  parkedMessageRadio=activeAddress;parkedMessagePath=journalPath;parkedChatKey=timelineKey;parkedChatFollowing=chatPosition.following;parkedChatAnchor=0;parkedChatWithin=0;
+  if(!parkedChatFollowing)for(const auto& b:timelineBubbles)if(b.top+b.height>chatPosition.offset){parkedChatAnchor=b.id;parkedChatWithin=chatPosition.offset-b.top;break;}
+  releaseChatCanvas();std::vector<TimelineBubble>().swap(timelineBubbles);std::vector<ChatMessage>().swap(messages);messagesParked=true;haveWeatherUnsaved=false;
+}
+void restoreWeatherMessages(){
+  if(!messagesParked)return;messagesParked=false;if(activeAddress!=parkedMessageRadio||journalPath!=parkedMessagePath){haveWeatherUnsaved=false;return;}
+  incomingSequence=0;weatherHistoryReplay=true;bool ok=true;File f=LittleFS.open(journalPath,"r");
+  if(f){while(f.available()){journalRecordOffset=f.position();uint8_t b[2]{},data[256];if(f.read(b,2)!=2){ok=false;break;}size_t n=b[0]|size_t(b[1])<<8;if(!n||n>256||f.read(data,n)!=n){ok=false;break;}decodeHistory(data,n);}f.close();}
+  else if(LittleFS.exists(journalPath))ok=false;
+  if(haveWeatherUnsaved){decodeHistory(weatherUnsaved.data,weatherUnsaved.length);haveWeatherUnsaved=false;}
+  weatherHistoryReplay=false;if(!ok){storageBlocked=true;statusLine="History restore failed; reception paused.";}
+  if(messageScreen()){
+    buildTimeline(screen!=Screen::CHAT);if(!parkedChatFollowing&&timelineKey==parkedChatKey){chatPosition.following=false;int anchor=0;for(const auto& b:timelineBubbles)if(b.id==parkedChatAnchor){anchor=b.top+parkedChatWithin;break;}chatPosition.offset=constrain(anchor,0,chatPosition.maximum());}
+    paintTimeline();chatButtons();paintFooter();
+  }else if(screen==Screen::CHANNELS)paintChannels(true);
+}
 bool parkWeatherContacts(){
-  if(contactsParked||!ready||!contactsLoaded||pending==Pending::CONTACTS||networkAction==NetworkAction::CONTACTS)return false;
+  if(storageBlocked||contactsParked||!ready||!contactsLoaded||pending==Pending::CONTACTS||networkAction==NetworkAction::CONTACTS)return false;
   if(!writeWeatherContacts(CONTACT_SWAP))return false;
   parkedContactRadio=activeAddress;parkedContactRevision=contactRevision;contactsParked=true;contactsRefreshAfterWeather=false;parkedAdvertCount=0;
-  contacts.clear();return true;
+  contacts.clear();parkWeatherMessages();return true;
 }
 void replayParkedAdverts(){for(int i=0;i<parkedAdvertCount;i++)upsertContact(parkedAdverts[i],true);parkedAdvertCount=0;}
 void restoreWeatherContacts(){
-  if(!contactsParked)return;bool same=activeAddress==parkedContactRadio&&contactRevision==parkedContactRevision;
+  if(!contactsParked){restoreWeatherMessages();return;}bool same=activeAddress==parkedContactRadio&&contactRevision==parkedContactRevision;
   bool ok=false;if(same){contacts.clear();ok=readWeatherContacts(CONTACT_SWAP,contacts);if(!ok)contacts.clear();}
-  contactsParked=false;
+  contactsParked=false;restoreWeatherMessages();
   if(same&&ok)replayParkedAdverts();else parkedAdvertCount=0;
   if(!same||!ok||contactsRefreshAfterWeather){contactsLoaded=false;for(auto& c:contacts)c.routeStale=true;if(ready)requestContacts();}
   contactsRefreshAfterWeather=false;
@@ -106,6 +133,18 @@ bool weatherContactSelfTest(){
   if(!ok)return false;contacts.clear();ok=readWeatherContacts(path,contacts);uint32_t restored=2166136261u;for(const auto& c:contacts)restored=hashContact(restored,c);ok=ok&&contacts.size()==count&&restored==check;
   if(!ok){contacts.clear();contactsLoaded=false;requestContacts();}LittleFS.remove(path);return ok;
 }
+bool weatherMessageSelfTest(){
+  if(!storageReady||storageBlocked||messagesParked||weatherBusyForDiagnostics())return false;
+  bool oldFixture=fixtureMode,oldMuted=lcd.suspended(),oldBlocked=storageBlocked;Screen oldScreen=screen;String oldPath=journalPath,oldKey=timelineKey;auto oldMessages=std::move(messages);auto oldBubbles=std::move(timelineBubbles);auto oldPeers=std::move(readPeers);auto oldPosition=chatPosition;uint32_t oldSequence=incomingSequence,oldOffset=journalRecordOffset,oldStamp=lastOutgoingTimestamp;uint32_t reads[40];memcpy(reads,channelRead,sizeof(reads));
+  fixtureMode=true;lcd.suspendOutput(true);screen=Screen::HOME;journalPath="/meshpilot-weather-history-fixture.log";LittleFS.remove(journalPath);messages.clear();timelineBubbles.clear();readPeers.clear();memset(channelRead,0,sizeof(channelRead));incomingSequence=0;
+  uint8_t group[]={8,1,0,0,10,0,0,0,'F',':',' ','A'},direct[17]={7};memset(direct+1,8,6);protocol::write32(direct+9,11);memcpy(direct+13,"test",4);
+  bool ok=savePacket(group,sizeof(group));decodeHistory(group,sizeof(group));ok=savePacket(direct,sizeof(direct))&&ok;decodeHistory(direct,sizeof(direct));
+  parkWeatherMessages();ok=ok&&messagesParked&&messages.empty()&&incomingSequence==2&&channelUnread(1)==1&&directUnread()==1;
+  group[4]=12;group[11]='B';ok=savePacket(group,sizeof(group))&&ok;decodeHistory(group,sizeof(group));ok=ok&&messages.empty()&&incomingSequence==3&&channelUnread(1)==2;
+  weatherUnsaved={};weatherUnsaved.length=sizeof(group);weatherUnsaved.code=8;memcpy(weatherUnsaved.data,group,sizeof(group));weatherUnsaved.data[4]=13;weatherUnsaved.data[11]='C';haveWeatherUnsaved=true;decodeHistory(weatherUnsaved.data,weatherUnsaved.length);
+  restoreWeatherMessages();ok=ok&&!messagesParked&&messages.size()==4&&incomingSequence==4&&channelUnread(1)==3&&directUnread()==1&&messages.back().text.endsWith("C");
+  LittleFS.remove(journalPath);messages=std::move(oldMessages);timelineBubbles=std::move(oldBubbles);readPeers=std::move(oldPeers);chatPosition=oldPosition;timelineKey=oldKey;incomingSequence=oldSequence;journalRecordOffset=oldOffset;lastOutgoingTimestamp=oldStamp;memcpy(channelRead,reads,sizeof(reads));journalPath=oldPath;screen=oldScreen;storageBlocked=oldBlocked;fixtureMode=oldFixture;lcd.suspendOutput(oldMuted);haveWeatherUnsaved=false;memset(&weatherUnsaved,0,sizeof(weatherUnsaved));return ok;
+}
 bool requestWeather(const String& input,bool forBot){
   std::string place=weather::normalize(input.c_str());
   if(!weather::location(place)){deliverWeather("Use a UK place name, up to 32 characters.",forBot);return false;}
@@ -114,9 +153,11 @@ bool requestWeather(const String& input,bool forBot){
   if(!wifiEnabled||WiFi.status()!=WL_CONNECTED)error="Internet unavailable";
   else if(!clockTrusted)error="Set the clock before secure weather lookup";
   else if(weatherBusy)error="Weather lookup busy; try later";
+  else if(pending==Pending::SEND||pending==Pending::MANAGE||pending==Pending::VERIFY_CHANNEL)error="Radio change/send running; try weather shortly";
   else if(adminBusy()||remoteWaiting||networkAction!=NetworkAction::NONE)error="Radio check running; try weather shortly";
 
   if(error.length()){cached=cachedWeather(place.c_str(),21600000);deliverWeather(cached>=0?cachedReply(cached):error,forBot);return false;}
+  releaseExtraBuffers();
   if(!parkWeatherContacts()){deliverWeather("Wait for contacts to load, or check storage",forBot);return false;}
   Serial.printf("Weather working memory: heap=%u; largest=%u\n",ESP.getFreeHeap(),unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
   if(ESP.getFreeHeap()<60000||heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)<18000){restoreWeatherContacts();deliverWeather("Weather unavailable: low memory",forBot);return false;}
@@ -183,5 +224,5 @@ bool weatherJsonSelfTest(){
   ok=ok&&parseWeather(good,data,1794225600)&&!parseWeather(good,data,1794232000);good.replace("\"temperature_2m\":8","\"temperature_2m\":null");ok=ok&&!parseWeather(good,data,1794225600);
   bool savedWaiting=weatherWaiting,savedQueued=botQueued;uint32_t savedToken=weatherToken;weatherWaiting=true;botQueued=true;weatherToken=41;cancelBotWeather();
   ok=ok&&!weatherWaiting&&!botQueued&&weatherToken==42;weatherWaiting=savedWaiting;botQueued=savedQueued;weatherToken=savedToken;
-  return ok;
+  return ok&&weather_http::selfTest();
 }

@@ -64,7 +64,7 @@ void botIncoming(const Reply& reply){
   else if(kind==6)botReply="[bot] ping";
   else if(kind==7||kind==8){botReply="[bot] Last Heltec battery: ";botReply+=haveBattery?String(batteryMv/1000.0f,2)+" V":"unavailable";if(kind==7)botReply+="; display uptime "+String(uint32_t(esp_timer_get_time()/60000000ULL))+" min. Repeater reach unconfirmed.";}
   else if(kind==9)botReply="[bot] Display uptime: "+String(uint32_t(esp_timer_get_time()/60000000ULL))+" min (since CYD restart).";
-  else if(kind==10)botReply="[bot] Mesh Pilot 0.28.0 / CYD + MeshCore companion.";
+  else if(kind==10)botReply="[bot] Mesh Pilot 0.28.1 / CYD + MeshCore companion.";
   if(!configuredReply(slot,kind,trigger,kind==4?String(""):botReply.substring(6),botReply)){botNotice(slot,botInfo);return;}
   botQueuedChannel=slot;botQueued=true;botDue=millis()+(config.interval==0?250+(esp_random()%501):3000+(esp_random()%5001));botExpires=millis()+(kind==4?45000:30000);
   if(kind==4){botReply="";requestWeather(weatherPlace.empty()?String(config.place):String(weatherPlace.c_str()),true);}
@@ -78,6 +78,7 @@ void tickBot(){
     cancelBotWeather();botQueued=false;botInfo="Pending reply cancelled; no retry.";return;
   }
   if(botWeatherWaiting())return;
+  if(weatherBusyForDiagnostics())return;
   if(!terminal_tools::due(millis(),botDue)||pending!=Pending::NONE||networkAction!=NetworkAction::NONE||remoteWaiting||nearby.active||antennaBatch||antennaSampleActive||manageAction!=ManageAction::NONE)return;
   uint32_t stamp=max(nowSeconds(),lastOutgoingTimestamp+1);
   int watch=createSendWatch(stamp,false,botQueuedChannel,nullptr,channels[botQueuedChannel],botReply,true);if(watch<0)return;

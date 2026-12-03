@@ -4,6 +4,9 @@ An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens
 
 Current development version: **0.28.1**.
 
+**[Install Mesh Pilot from your browser](https://raynerd.co.uk/mesh-pilot/)** on
+a supported display. See [browser installation and release packaging](WEB-INSTALLER.md).
+
 For current menus, bot persistence and repeater tools, use [the user guide](QUICK-START.md).
 The versioned sections below are a historical development record.
 

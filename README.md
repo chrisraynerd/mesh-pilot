@@ -2,7 +2,7 @@
 
 An independent, open-source, phone-free MeshCore terminal for ESP32 touchscreens.
 
-Current development version: **0.28.1**.
+Current development version: **0.28.2**.
 
 **[Install Mesh Pilot from your browser](https://raynerd.co.uk/mesh-pilot/)** on
 a supported display. See [browser installation and release packaging](WEB-INSTALLER.md).
@@ -1440,3 +1440,13 @@ QR/configuration import/export, SD/browser archive access, network-wide internet
 feeds and a phone-handoff mode. These are separate future work; the current
 release's messaging, offline tools and management controls do not require an
 internet feed.
+
+## More compact conversations (0.28.2)
+
+Channel, direct-chat and inbox timelines now use smaller native chat text on the
+3.5-inch display, tighter bubble spacing and a 144-row conversation viewport
+(previously 128). The 2.8-inch build retains its readable bitmap glyphs with
+tighter line spacing. Latest, Write/Channels and Back use smaller labels and
+21-row button backgrounds, with separate padded touch targets. Scroll and
+long-hold message details keep their existing behaviour. Other setup pages,
+keyboard text and saved-message detail text keep their existing size.

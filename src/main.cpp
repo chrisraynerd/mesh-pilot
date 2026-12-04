@@ -434,7 +434,7 @@ void button(int x, int y, int w, const char* label) {
 }
 void home() {
   screen=Screen::HOME;
-  header("Mesh Pilot / 0.28.1");
+  header("Mesh Pilot / 0.28.2");
   lcd.drawString("Screen + touch ready",12,48,2);
   lcd.drawString("Heltec stays on MeshCore firmware.",12,72,2);
   lcd.drawString("Turn on your Heltec, then scan.",12,96,2);
@@ -1313,7 +1313,7 @@ void processReplies() {
 }
 void setup() {
   Serial.begin(115200);delay(300);
-  Serial.printf("Mesh Pilot 0.28.1 / %s\n",PILOT_BOARD);
+  Serial.printf("Mesh Pilot 0.28.2 / %s\n",PILOT_BOARD);
   pinMode(PILOT_BACKLIGHT,OUTPUT);digitalWrite(PILOT_BACKLIGHT,LOW);
   pinMode(33,OUTPUT);digitalWrite(33,HIGH);
   lcd.init();lcd.setRotation(1);
@@ -1486,10 +1486,11 @@ void loop() {
     } else if(screen==Screen::CHAT||screen==Screen::INBOX||screen==Screen::DIRECT_CHAT) {
       bool inbox=screen==Screen::INBOX,direct=screen==Screen::DIRECT_CHAT;
       if(inbox&&x>=230&&x<=278&&y>=4&&y<=30){drawDirectPicker();if(contacts.empty())requestContacts(true);}
-      else if(y>=177&&y<=204) {
-        if(x>=12&&x<=152)jumpToLatest();
-        else if(x>=156&&x<=224) { if(inbox)drawChannels();else {if(composingDirect!=direct)draft="";composingDirect=direct;statusLine="";drawCompose();} }
-        else if(x>=228&&x<=308){if(direct)drawDirectPicker();else drawChannels();}
+      else {
+        int action=chatButtonAt(x,y);
+        if(action==0)jumpToLatest();
+        else if(action==1) { if(inbox)drawChannels();else {if(composingDirect!=direct)draft="";composingDirect=direct;statusLine="";drawCompose();} }
+        else if(action==2){if(direct)drawDirectPicker();else drawChannels();}
       }
     } else if(screen==Screen::LINK) {
       if(x>=212&&x<=308&&y>=184&&y<=224&&pending==Pending::NONE&&!client->isConnected()){reconnectSuppressed=false;connectRadio(true);}

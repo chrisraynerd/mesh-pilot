@@ -1,6 +1,6 @@
 # Mesh Pilot user guide
 
-Current for **0.28.1**. Mesh Pilot uses the display for reading, typing and tools;
+Current for **0.28.2**. Mesh Pilot uses the display for reading, typing and tools;
 your Heltec provides the MeshCore radio. Internet is optional. Messaging,
 contacts, channels, discovery, coverage tests and offline bots work without it.
 Weather needs internet or an explicitly labelled cached report.

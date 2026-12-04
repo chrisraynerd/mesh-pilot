@@ -73,7 +73,7 @@ public:
   }
   int16_t textWidth(const String& value,uint8_t font=0){return pilot_fonts::logicalWidth(pilot_fonts::nativeWidth(*this,value,font?font:textfont));}
   int16_t drawString(const String& value,int32_t x,int32_t y,uint8_t font=0){
-    if(!font)font=textfont;int width=pilot_fonts::nativeWidth(*this,value,font),height=font==2?28:16;
+    if(!font)font=textfont;int width=pilot_fonts::nativeWidth(*this,value,font),height=pilot_fonts::nativeHeight(font);
     if(outputSuspended||width<=0)return pilot_fonts::logicalWidth(width);
     int px=display_tools::x(x),py=display_tools::y(y);uint8_t datum=textdatum;
     if(datum%3==1)px-=width/2;else if(datum%3==2)px-=width;if(datum>=6)py-=height;else if(datum>=3)py-=height/2;
